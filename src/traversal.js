@@ -1,6 +1,6 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js';
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
-const GRID=64,RAD=.85,HEIGHT=2.25,OFFSET=1.25,GRAVITY=16;
+const GRID=64,RAD=.85,HEIGHT=2.25,OFFSET=1.25,GRAVITY=16,SWING_FLOOR=9;
 const flat=v=>V(v.x,0,v.z),right=v=>V(v.z,0,-v.x),mix=(a,b,t)=>a+(b-a)*t;
 const nearestLine=x=>Math.round((x-32)/GRID)*GRID+32;
 function bounds(b,pad=0){return [b.x-b.w/2-pad,b.x+b.w/2+pad,b.z-b.d/2-pad,b.z+b.d/2+pad];}
@@ -37,7 +37,7 @@ export class Traversal{
  }
  candidateClear(origin,a,b,near){for(const q of near){let hit=segmentBox(origin,a,q,0);if(hit===null)continue;if(q===b){if(hit<.975)return false;}else if(hit>.001&&hit<.995)return false;else if(hit===0&&inside(q,origin,0))return false;}return true;}
  predict(c,origin,guide,near,zip){if(zip)return 0;let p=this.p.clone(),v=this.v.clone(),len=origin.distanceTo(c.a),score=0;if(this.grounded){v.y=Math.max(v.y,9);v.addScaledVector(guide.dir,11);}const step=.085;
-  for(let i=0;i<12;i++){let h=flat(v),target=guide.dir.clone().multiplyScalar(29),acc=target.sub(h).multiplyScalar(1.8);if(acc.length()>24)acc.setLength(24);v.addScaledVector(acc,step);v.y-=GRAVITY*step;p.addScaledVector(v,step);rope(p,v,c.a,len);if(p.y<1.8)score-=35;if(near.some(b=>inside(b,p,1.1)))score-=60;}
+  for(let i=0;i<12;i++){let h=flat(v),target=guide.dir.clone().multiplyScalar(29),acc=target.sub(h).multiplyScalar(1.8);if(acc.length()>24)acc.setLength(24);v.addScaledVector(acc,step);v.y-=GRAVITY*step;p.addScaledVector(v,step);rope(p,v,c.a,len);if(p.y<SWING_FLOOR)score-=14+(SWING_FLOOR-p.y)*3;if(near.some(b=>inside(b,p,1.1)))score-=60;}
   score+=flat(p.clone().sub(this.p)).dot(guide.dir)*.7;score-=Math.abs(p.clone().sub(this.p).dot(right(guide.dir)))*.75;return score;
  }
  chooseAnchor(guide,zip=false,from=null){let origin=from||this.p.clone().add(V(0,OFFSET,0)),dir=guide.dir,sideVec=right(guide.roadDir||dir),prefer=Math.abs(guide.steer)>.35?Math.sign(guide.steer):this.nextHand,near=this.city.nearby(origin,115),candidates=[];
@@ -56,9 +56,9 @@ export class Traversal{
   candidates.sort((a,b)=>b.score-a.score);let best=null,bestScore=-Infinity;for(const c of candidates.slice(0,14)){let score=c.score+this.predict(c,origin,guide,near,zip);if(score>bestScore){bestScore=score;best=c;}}
   return best;
  }
- attach(guide,zip=false){let c=this.chooseAnchor(guide,zip);if(!c)return false;const len=this.p.clone().add(V(0,OFFSET,0)).distanceTo(c.a);let hand=zip?c.side:Math.abs(guide.steer)>.35?c.side:this.nextHand;
+ attach(guide,zip=false){let c=this.chooseAnchor(guide,zip);if(!c)return false;const len=this.p.clone().add(V(0,OFFSET,0)).distanceTo(c.a);let hand=zip?c.side:this.nextHand;
   // In straight travel prefer alternating sides; keep hand alternation even if only one safe facade exists.
-  this.web={...c,hand,len:Math.max(7,len),age:0,zip,descended:false,peak:0,phase:'reach'};this.lastHand=hand;if(!zip){this.nextHand=-hand;this.lastAnchor=c.b.id;this.shots++;}
+  this.web={...c,hand,len:Math.max(7,len),targetLen:Math.max(7,Math.min(len,c.a.y-SWING_FLOOR-OFFSET)),age:0,zip,descended:false,peak:0,phase:'reach'};this.lastHand=hand;if(!zip){this.nextHand=-hand;this.lastAnchor=c.b.id;this.shots++;}
   if(this.grounded){this.v.y=Math.max(this.v.y,9.5);this.v.addScaledVector(guide.dir,Math.max(0,12-flat(this.v).length()));}
   if(this.wall)this.v.addScaledVector(this.wall.normal,4);
   this.wall=null;this.grounded=false;this.hang=false;this.trick=0;this.gap=0;this.planned=null;this.phase='reach';return true;
@@ -81,7 +81,7 @@ export class Traversal{
    if(this.web){let n=this.p.clone().add(V(0,OFFSET,0)).sub(this.web.a).normalize();let radial=acc.dot(n);acc.addScaledVector(n,-radial);}
    // Bounded assistance acts on velocity, never teleports to a centerline.
    this.v.addScaledVector(acc,dt);
-   if(this.p.y<5&&this.v.y<0&&this.web)this.v.y+=dt*38;
+   if(this.web&&this.p.y<SWING_FLOOR+4)this.v.y+=dt*clamp((SWING_FLOOR+4-this.p.y)*3.5-this.v.y*1.9,0,38);
    // Predict a nearby collision and favor an open side before contact.
    let look=this.p.clone().addScaledVector(this.v,.36).add(V(0,.7,0));
    for(const b of this.city.nearby(this.p,22)){if(this.p.y>b.h+.6)continue;let hit=segmentBox(this.p.clone().add(V(0,.7,0)),look,b,1.5);if(hit!==null){let away=flat(this.p.clone().sub(V(b.x,0,b.z))).normalize();this.v.addScaledVector(away,dt*26);}}
@@ -90,13 +90,15 @@ export class Traversal{
    if(w.zip){this.v.lerp(delta.normalize().multiplyScalar(29),Math.min(1,dt*7));if(dist<4||w.age>3){this.release();this.v.y=3;}}
    else if(this.hang){this.v.multiplyScalar(Math.exp(-dt*5));w.len=clamp(w.len-(input.forward||0)*dt*5,7,100);this.phase='hang';}
    else{
+    // Shorten a long web gradually, using a bounded reel speed to maintain street clearance.
+    let reel=clamp((w.len-w.targetLen)*1.25,0,12);w.len=Math.max(w.targetLen,w.len-reel*dt);
     let speed=this.v.length(),forward=delta.dot(guide.dir);w.peak=Math.max(w.peak,speed);if(this.v.y<-.8||forward>4)w.descended=true;
     let angle=Math.atan2(-forward,Math.max(.1,delta.y))*180/Math.PI;
     this.phase=w.age<.16?'reach':this.v.y< -2?'descend':this.v.y>2?'rise':'bottom';
     if(w.age>.60&&w.descended&&this.v.y>1&&angle>12&&angle<55||w.age>1.4&&forward< -5||w.age>2.65||w.age>.80&&speed<8){
      // Preview the next anchor before releasing; do not cling to an unproductive pendulum.
      let next=this.chooseAnchor(guide,false,center.clone().addScaledVector(this.v,.17));this.planned=next?.b.id||null;
-     if(next||w.age>2.65||speed<8)this.release(true);
+     if(next||w.age>2.65||speed<8){if(this.p.y<16&&this.v.y<5)this.v.y=Math.min(9,Math.max(this.v.y,5.5));this.release(true);}
     }
    }
   }

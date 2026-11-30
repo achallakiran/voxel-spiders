@@ -1,7 +1,7 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js';
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const GRID=64,RAD=.85,HEIGHT=2.25,OFFSET=1.25,GRAVITY=16,SWING_FLOOR=9;
-const flat=v=>V(v.x,0,v.z),right=v=>V(v.z,0,-v.x),mix=(a,b,t)=>a+(b-a)*t;
+const flat=v=>V(v.x,0,v.z),right=v=>V(-v.z,0,v.x),mix=(a,b,t)=>a+(b-a)*t;
 const nearestLine=x=>Math.round((x-32)/GRID)*GRID+32;
 function bounds(b,pad=0){return [b.x-b.w/2-pad,b.x+b.w/2+pad,b.z-b.d/2-pad,b.z+b.d/2+pad];}
 export function segmentBox(a,b,building,pad=0){const [x0,x1,z0,z1]=bounds(building,pad);let t0=0,t1=1;for(const [s,e,lo,hi] of [[a.x,b.x,x0,x1],[a.y,b.y,-1,building.h+.65+pad],[a.z,b.z,z0,z1]]){let d=e-s;if(Math.abs(d)<1e-8){if(s<lo||s>hi)return null;continue;}let x=(lo-s)/d,y=(hi-s)/d;if(x>y)[x,y]=[y,x];t0=Math.max(t0,x);t1=Math.min(t1,y);if(t0>t1)return null;}return t0;}
@@ -34,7 +34,7 @@ export class Traversal{
   let tangentError=target.clone().sub(flat(this.p)).dot(desired);
   let speed=Math.max(7,flat(this.v).dot(desired));t.t=clamp(t.t+dt*clamp((speed-tangentError*2)/(t.radius*Math.PI/2),.08,1.7),0,1);
   if(t.t>=1&&this.p.clone().sub(t.intersection).dot(t.nd)>t.radius*.50){let axis=roadAxis(t.nd),crossAxis=axis==='z'?'x':'z';this.road={axis,cross:crossAxis,sign:Math.sign(t.nd[axis]),line:t.intersection[crossAxis]};this.turn=null;}
- }else{target[r.cross]=r.line+this.intent*3.5;let err=target[r.cross]-this.p[r.cross];desired.addScaledVector(V(r.cross==='x'?1:0,0,r.cross==='z'?1:0),clamp(err*.055,-.8,.8)).normalize();}
+ }else{target[r.cross]=r.line+side[r.cross]*this.intent*3.5;let err=target[r.cross]-this.p[r.cross];desired.addScaledVector(V(r.cross==='x'?1:0,0,r.cross==='z'?1:0),clamp(err*.055,-.8,.8)).normalize();}
  let correction=target.sub(flat(this.p));if(!this.turn)correction[r.axis]=0;return {dir:desired,roadDir:d,correction,steer:this.turn?this.turn.side:this.intent,terminal,edgeAhead,stopping:!this.turn&&edgeAhead<38,blocked:!this.turn&&edgeAhead<=1.2};
  }
  candidateClear(origin,a,b,near){for(const q of near){let hit=segmentBox(origin,a,q,0);if(hit===null)continue;if(q===b){if(hit<.975)return false;}else if(hit>.001&&hit<.995)return false;else if(hit===0&&inside(q,origin,0))return false;}return true;}

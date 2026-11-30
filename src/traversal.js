@@ -11,7 +11,7 @@ function inside(b,p,pad=RAD){const [x0,x1,z0,z1]=bounds(b,pad);return p.x>x0&&p.
 function rope(p,v,a,len){let n=p.clone().add(V(0,OFFSET,0)).sub(a),d=n.length();if(d>len&&d>1e-6){n.multiplyScalar(1/d);p.addScaledVector(n,-(d-len));let radial=v.dot(n);if(radial>0)v.addScaledVector(n,-radial);}}
 export class Traversal{
  constructor(city){this.city=city;this.p=V();this.v=V();this.heading=V(0,0,1);this.reset();}
- reset(){let b=this.city.spawn;this.p.set(b.x,b.h+.54,b.z+b.d*.20);this.v.set(0,0,0);this.heading.set(0,0,1);this.grounded=true;this.web=null;this.wall=null;this.hang=false;this.state='idle';this.trick=0;this.held=false;this.gap=0;this.search=0;this.nextHand=-1;this.lastHand=1;this.lastAnchor=null;this.road=null;this.turn=null;this.intent=0;this.bank=0;this.phase='idle';this.shots=0;this.collisions=0;this.releaseCount=0;this.releaseAngle=0;this.planned=null;}
+ reset(){let b=this.city.spawn;this.p.set(b.x,b.h+.54,b.z+b.d*.20);this.v.set(0,0,0);this.heading.set(0,0,1);this.grounded=true;this.web=null;this.wall=null;this.hang=false;this.state='idle';this.trick=0;this.held=false;this.gap=0;this.search=0;this.nextHand=-1;this.lastHand=1;this.lastAnchor=null;this.road=null;this.turn=null;this.intent=0;this.bank=0;this.phase='idle';this.shots=0;this.collisions=0;this.releaseCount=0;this.releaseAngle=0;this.planned=null;this.upBuffer=0;this.upCooldown=0;this.upCount=0;this.feedback='';this.feedbackTime=0;}
  initRoad(dir){let axis=roadAxis(dir),cross=axis==='z'?'x':'z',sign=dir[axis]<0?-1:1;let line=nearestLine(this.p[cross]);if(Math.abs(line)>160)line=clamp(line,-160,160);this.road={axis,cross,sign,line};this.turn=null;}
  guide(dt,input){if(!this.road)this.initRoad(flat(this.v).length()>3?flat(this.v):this.heading);let r=this.road,d=direction(r.axis,r.sign),side=right(d),steer=clamp(input.steer??input.move.dot(side),-1,1);this.intent=mix(this.intent,steer,Math.min(1,dt*7));
  let along=this.p[r.axis],cross=this.p[r.cross],next=nearestLine(along+ r.sign*16),dist=(next-along)*r.sign;
@@ -42,11 +42,11 @@ export class Traversal{
   for(let i=0;i<12;i++){let h=flat(v),target=guide.dir.clone().multiplyScalar(29),acc=target.sub(h).multiplyScalar(1.8);if(acc.length()>24)acc.setLength(24);v.addScaledVector(acc,step);v.y-=GRAVITY*step;p.addScaledVector(v,step);rope(p,v,c.a,len);if(p.y<SWING_FLOOR)score-=14+(SWING_FLOOR-p.y)*3;if(near.some(b=>inside(b,p,1.1)))score-=60;}
   score+=flat(p.clone().sub(this.p)).dot(guide.dir)*.7;score-=Math.abs(p.clone().sub(this.p).dot(right(guide.dir)))*.75;return score;
  }
- chooseAnchor(guide,zip=false,from=null){let origin=from||this.p.clone().add(V(0,OFFSET,0)),dir=guide.dir,sideVec=right(guide.roadDir||dir),prefer=Math.abs(guide.steer)>.35?Math.sign(guide.steer):this.nextHand,near=this.city.nearby(origin,115),candidates=[];
+ chooseAnchor(guide,zip=false,from=null,relaxed=false){let origin=from||this.p.clone().add(V(0,OFFSET,0)),dir=guide.dir,sideVec=right(guide.roadDir||dir),prefer=Math.abs(guide.steer)>.35?Math.sign(guide.steer):this.nextHand,near=this.city.nearby(origin,115),candidates=[];
   for(const b of near){let [x0,x1,z0,z1]=bounds(b);let top=b.h+.30;let levels=zip?[top]:[Math.min(top,origin.y+22),Math.min(top,origin.y+38),top];let facePoints=[];
    for(let f of [.18,.5,.82]){facePoints.push([x0-.035,mix(z0,z1,f)],[x1+.035,mix(z0,z1,f)],[mix(x0,x1,f),z0-.035],[mix(x0,x1,f),z1+.035]);}
-   for(const y of new Set(levels)){if(!zip&&y<origin.y+4||zip&&y<origin.y-12)continue;
-    for(const [x,z] of facePoints){let a=V(x,y,z),delta=a.clone().sub(origin),d=delta.length(),h=flat(delta),forward=h.dot(dir),lateral=h.dot(sideVec);if(d<7||d>110||forward<(zip?-4:2)||h.length()<5)continue;let s=lateral<0?-1:1;
+   for(const y of new Set(levels)){if(!zip&&y<origin.y+(relaxed?1.2:4)||zip&&y<origin.y-12)continue;
+    for(const [x,z] of facePoints){let a=V(x,y,z),delta=a.clone().sub(origin),d=delta.length(),h=flat(delta),forward=h.dot(dir),lateral=h.dot(sideVec);if(d<(relaxed?3:7)||d>110||forward<(zip?-4:relaxed?-14:2)||h.length()<(relaxed?2:5))continue;let s=lateral<0?-1:1;
      if(!this.candidateClear(origin,a,b,near))continue;
      let score=forward*.70-Math.abs(forward-28)*.48-Math.abs(d-38)*.36-Math.abs(delta.y-24)*.30+Math.min(27,Math.abs(lateral))*.30;
      if(s===prefer)score+=Math.abs(guide.steer)>.35?36:23;else score-=8;if(this.lastAnchor===b.id)score-=22;
@@ -56,7 +56,7 @@ export class Traversal{
    }
   }
   candidates.sort((a,b)=>b.score-a.score);let best=null,bestScore=-Infinity;for(const c of candidates.slice(0,14)){let score=c.score+this.predict(c,origin,guide,near,zip);if(score>bestScore){bestScore=score;best=c;}}
-  return best;
+  return best||(!relaxed?this.chooseAnchor(guide,zip,from,true):null);
  }
  attach(guide,zip=false){let c=this.chooseAnchor(guide,zip);if(!c)return false;const len=this.p.clone().add(V(0,OFFSET,0)).distanceTo(c.a);let hand=zip?c.side:this.nextHand;
   // In straight travel prefer alternating sides; keep hand alternation even if only one safe facade exists.
@@ -66,17 +66,28 @@ export class Traversal{
   this.wall=null;this.grounded=false;this.hang=false;this.trick=0;this.gap=0;this.planned=null;this.phase='reach';return true;
  }
  release(auto=false){if(this.web&&!this.web.zip){this.releaseCount++;let n=this.p.clone().add(V(0,OFFSET,0)).sub(this.web.a);this.releaseAngle=Math.atan2(flat(n).length(),Math.max(.01,-n.y))*180/Math.PI;}this.web=null;this.hang=false;this.gap=auto?.17:0;this.search=0;this.phase=auto?'transfer':'free';}
- step(dt,input){let move=input.move,pressed=input.swing&&!this.held,released=!input.swing&&this.held;this.held=input.swing;this.trick=Math.max(0,this.trick-dt);this.gap=Math.max(0,this.gap-dt);this.search=Math.max(0,this.search-dt);
+ notify(message){this.feedback=message;this.feedbackTime=.85;}
+ step(dt,input){let move=input.move,pressed=input.swing&&!this.held,released=!input.swing&&this.held;this.held=input.swing;this.trick=Math.max(0,this.trick-dt);this.gap=Math.max(0,this.gap-dt);this.search=Math.max(0,this.search-dt);this.upCooldown=Math.max(0,this.upCooldown-dt);this.upBuffer=Math.max(0,this.upBuffer-dt);this.feedbackTime=Math.max(0,this.feedbackTime-dt);if(input.jump)this.upBuffer=.30;
   if(released){if(this.web)this.release();this.road=null;this.turn=null;this.planned=null;}
   if(pressed){this.gap=0;this.search=0;if(this.web?.zip)this.release();if(!this.road)this.initRoad(flat(this.v).length()>3?flat(this.v):this.heading);}
   let guide=input.swing||this.web&&!this.web.zip?this.guide(dt,input):{dir:move.lengthSq()>.02?move.clone().normalize():this.heading.clone(),roadDir:this.heading.clone(),steer:0,correction:V()};
   if(input.trick){if(this.web&&!this.web.zip){this.hang=!this.hang;if(this.hang)this.v.multiplyScalar(.12);else this.v.addScaledVector(guide.dir,4);}else this.trick=.85;}
-  if(input.jump){if(this.wall){this.v.copy(this.wall.normal).multiplyScalar(10);this.v.y=9;this.wall=null;this.grounded=false;}else if(this.grounded&&!input.swing){this.v.y=10;this.grounded=false;}else if(!this.web&&!input.swing)this.attach(guide,true);else if(this.web&&!input.swing){this.release();this.v.y+=3;}}
-  if(input.swing&&!this.web&&!guide.blocked&&this.gap<=0&&(pressed||this.search<=0)){if(!this.attach(guide))this.search=.11;}
+  if(this.upBuffer>0&&this.upCooldown<=0){
+   let handled=true;
+   if(this.wall){this.v.copy(this.wall.normal).multiplyScalar(10);this.v.y=12;this.wall=null;this.grounded=false;this.notify('Wall jump');}
+   else if(this.grounded){this.v.y=12;this.grounded=false;this.notify('Jump');}
+   else if(this.hang&&this.web){this.web.len=Math.max(7,this.web.len-3);this.web.targetLen=Math.min(this.web.len,this.web.targetLen);this.v.y=Math.max(this.v.y,7);this.notify('Web pull');}
+   else if(input.swing||this.web&&!this.web.zip){if(this.web)this.release(false);this.v.y=clamp(Math.max(10,this.v.y+9),10,22);this.gap=.10;this.notify('Swing boost');}
+   else if(this.web?.zip){this.v.y=Math.max(9,this.v.y+5);this.notify('Web boost');}
+   else if(this.attach(guide,true)){this.notify('Web zip');}
+   else {handled=false;if(this.upBuffer<=dt*2)this.notify('No reachable structure');}
+   if(handled){this.upCount++;this.upBuffer=0;this.upCooldown=.28;}
+  }
+  if(input.swing&&!this.web&&!guide.blocked&&this.gap<=0&&(pressed||this.search<=0)){if(!this.attach(guide)){this.search=.11;this.notify('Searching for web anchor');}else if(pressed)this.notify('Web attached');}else if(pressed&&guide.blocked)this.notify('City edge — steer left or right');
   if(this.wall&&!this.web&&!input.swing){let w=this.wall,b=w.b;if(this.p.y>b.h-1){this.p.y=b.h+.55;this.p.addScaledVector(w.normal,-1.8);this.v.set(0,0,0);this.wall=null;this.grounded=true;this.state='idle';return;}let tangent=V(w.normal.z,0,-w.normal.x);this.v.copy(tangent).multiplyScalar(move.dot(tangent)*7);this.v.y=move.lengthSq()>.04?8:2.5;this.p.addScaledVector(this.v,dt);let [x0,x1,z0,z1]=bounds(b,RAD);if(w.normal.x!==0)this.p.x=w.normal.x>0?x1+.24:x0-.24;else this.p.z=w.normal.z>0?z1+.24:z0-.24;this.state='wall';return;}
   if(this.wall&&input.swing){this.wall=null;this.grounded=false;}
   if(this.grounded&&!this.web&&!input.swing){let target=move.clone().multiplyScalar(input.boost?11:7);this.v.x=mix(this.v.x,target.x,Math.min(1,dt*12));this.v.z=mix(this.v.z,target.z,Math.min(1,dt*12));this.v.y=0;}else{this.v.y-=GRAVITY*dt;if(input.boost&&!this.web)this.v.y-=12*dt;if(!input.swing&&!this.web)this.v.addScaledVector(move,dt*4);}
-  if(input.swing&&!this.hang&&!this.web?.zip){
+  if(input.swing&&!this.hang&&!this.web?.zip&&(this.web||this.gap>0||!this.grounded)){
    let h=flat(this.v),speed=h.length(),desiredSpeed=clamp(Math.max(24,speed)+Math.max(0,input.forward||0)*5-Math.max(0,-(input.forward||0))*8,16,42);
    if(guide.stopping)desiredSpeed=Math.min(desiredSpeed,Math.sqrt(Math.max(0,guide.edgeAhead-1)*2*10));
    let target=guide.dir.clone().multiplyScalar(desiredSpeed),acc=target.sub(h).multiplyScalar(this.turn?2.7:1.55).addScaledVector(guide.correction,this.turn?1.6:.65);

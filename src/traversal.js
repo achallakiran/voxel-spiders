@@ -15,10 +15,12 @@ export class Traversal{
  initRoad(dir){let axis=roadAxis(dir),cross=axis==='z'?'x':'z',sign=dir[axis]<0?-1:1;let line=nearestLine(this.p[cross]);if(Math.abs(line)>160)line=clamp(line,-160,160);this.road={axis,cross,sign,line};this.turn=null;}
  guide(dt,input){if(!this.road)this.initRoad(flat(this.v).length()>3?flat(this.v):this.heading);let r=this.road,d=direction(r.axis,r.sign),side=right(d),steer=clamp(input.steer??input.move.dot(side),-1,1);this.intent=mix(this.intent,steer,Math.min(1,dt*7));
  let along=this.p[r.axis],cross=this.p[r.cross],next=nearestLine(along+ r.sign*16),dist=(next-along)*r.sign;
- // Queue left/right on approach; at the edge automatically turn inward, never into the boundary.
- let requested=Math.abs(this.intent)>.34?Math.sign(this.intent):0;
- let edgeAhead=(r.sign>0?160-along:along+160);
- if(edgeAhead<27&&edgeAhead>-25){let inward=cross>=0?-1:1;requested=inward*side[r.cross];next=r.sign*160;dist=(next-along)*r.sign;}
+ // Only a real joystick/keyboard left-right cue may change the street direction.
+ // The last intersection is a deliberate stopping point in the finite test city.
+ let requested=Math.abs(steer)>.34?Math.sign(steer):0;
+ let terminal=r.sign*160,edgeAhead=(terminal-along)*r.sign;
+ if(edgeAhead<22){next=terminal;dist=edgeAhead;}
+ if(requested&&edgeAhead<22&&Math.abs(r.line+side[r.cross]*requested*16)>160)requested=0;
  if(!this.turn&&requested&&dist>=-4&&dist<22&&Math.abs(cross-r.line)<23){
   let nd=side.clone().multiplyScalar(requested),radius=16,intersection=V();intersection[r.axis]=next;intersection[r.cross]=r.line;
   let start=intersection.clone().addScaledVector(d,-radius),end=intersection.clone().addScaledVector(nd,radius);
@@ -33,7 +35,7 @@ export class Traversal{
   let speed=Math.max(7,flat(this.v).dot(desired));t.t=clamp(t.t+dt*clamp((speed-tangentError*2)/(t.radius*Math.PI/2),.08,1.7),0,1);
   if(t.t>=1&&this.p.clone().sub(t.intersection).dot(t.nd)>t.radius*.50){let axis=roadAxis(t.nd),crossAxis=axis==='z'?'x':'z';this.road={axis,cross:crossAxis,sign:Math.sign(t.nd[axis]),line:t.intersection[crossAxis]};this.turn=null;}
  }else{target[r.cross]=r.line+this.intent*3.5;let err=target[r.cross]-this.p[r.cross];desired.addScaledVector(V(r.cross==='x'?1:0,0,r.cross==='z'?1:0),clamp(err*.055,-.8,.8)).normalize();}
- let correction=target.sub(flat(this.p));if(!this.turn)correction[r.axis]=0;return {dir:desired,roadDir:d,correction,steer:this.turn?this.turn.side:this.intent};
+ let correction=target.sub(flat(this.p));if(!this.turn)correction[r.axis]=0;return {dir:desired,roadDir:d,correction,steer:this.turn?this.turn.side:this.intent,terminal,edgeAhead,stopping:!this.turn&&edgeAhead<38,blocked:!this.turn&&edgeAhead<=1.2};
  }
  candidateClear(origin,a,b,near){for(const q of near){let hit=segmentBox(origin,a,q,0);if(hit===null)continue;if(q===b){if(hit<.975)return false;}else if(hit>.001&&hit<.995)return false;else if(hit===0&&inside(q,origin,0))return false;}return true;}
  predict(c,origin,guide,near,zip){if(zip)return 0;let p=this.p.clone(),v=this.v.clone(),len=origin.distanceTo(c.a),score=0;if(this.grounded){v.y=Math.max(v.y,9);v.addScaledVector(guide.dir,11);}const step=.085;
@@ -70,12 +72,13 @@ export class Traversal{
   let guide=input.swing||this.web&&!this.web.zip?this.guide(dt,input):{dir:move.lengthSq()>.02?move.clone().normalize():this.heading.clone(),roadDir:this.heading.clone(),steer:0,correction:V()};
   if(input.trick){if(this.web&&!this.web.zip){this.hang=!this.hang;if(this.hang)this.v.multiplyScalar(.12);else this.v.addScaledVector(guide.dir,4);}else this.trick=.85;}
   if(input.jump){if(this.wall){this.v.copy(this.wall.normal).multiplyScalar(10);this.v.y=9;this.wall=null;this.grounded=false;}else if(this.grounded&&!input.swing){this.v.y=10;this.grounded=false;}else if(!this.web&&!input.swing)this.attach(guide,true);else if(this.web&&!input.swing){this.release();this.v.y+=3;}}
-  if(input.swing&&!this.web&&this.gap<=0&&(pressed||this.search<=0)){if(!this.attach(guide))this.search=.11;}
+  if(input.swing&&!this.web&&!guide.blocked&&this.gap<=0&&(pressed||this.search<=0)){if(!this.attach(guide))this.search=.11;}
   if(this.wall&&!this.web&&!input.swing){let w=this.wall,b=w.b;if(this.p.y>b.h-1){this.p.y=b.h+.55;this.p.addScaledVector(w.normal,-1.8);this.v.set(0,0,0);this.wall=null;this.grounded=true;this.state='idle';return;}let tangent=V(w.normal.z,0,-w.normal.x);this.v.copy(tangent).multiplyScalar(move.dot(tangent)*7);this.v.y=move.lengthSq()>.04?8:2.5;this.p.addScaledVector(this.v,dt);let [x0,x1,z0,z1]=bounds(b,RAD);if(w.normal.x!==0)this.p.x=w.normal.x>0?x1+.24:x0-.24;else this.p.z=w.normal.z>0?z1+.24:z0-.24;this.state='wall';return;}
   if(this.wall&&input.swing){this.wall=null;this.grounded=false;}
   if(this.grounded&&!this.web&&!input.swing){let target=move.clone().multiplyScalar(input.boost?11:7);this.v.x=mix(this.v.x,target.x,Math.min(1,dt*12));this.v.z=mix(this.v.z,target.z,Math.min(1,dt*12));this.v.y=0;}else{this.v.y-=GRAVITY*dt;if(input.boost&&!this.web)this.v.y-=12*dt;if(!input.swing&&!this.web)this.v.addScaledVector(move,dt*4);}
   if(input.swing&&!this.hang&&!this.web?.zip){
    let h=flat(this.v),speed=h.length(),desiredSpeed=clamp(Math.max(24,speed)+Math.max(0,input.forward||0)*5-Math.max(0,-(input.forward||0))*8,16,42);
+   if(guide.stopping)desiredSpeed=Math.min(desiredSpeed,Math.sqrt(Math.max(0,guide.edgeAhead-1)*2*10));
    let target=guide.dir.clone().multiplyScalar(desiredSpeed),acc=target.sub(h).multiplyScalar(this.turn?2.7:1.55).addScaledVector(guide.correction,this.turn?1.6:.65);
    if(acc.length()>32)acc.setLength(32);
    if(this.web){let n=this.p.clone().add(V(0,OFFSET,0)).sub(this.web.a).normalize();let radial=acc.dot(n);acc.addScaledVector(n,-radial);}
@@ -86,6 +89,7 @@ export class Traversal{
    let look=this.p.clone().addScaledVector(this.v,.36).add(V(0,.7,0));
    for(const b of this.city.nearby(this.p,22)){if(this.p.y>b.h+.6)continue;let hit=segmentBox(this.p.clone().add(V(0,.7,0)),look,b,1.5);if(hit!==null){let away=flat(this.p.clone().sub(V(b.x,0,b.z))).normalize();this.v.addScaledVector(away,dt*26);}}
   }
+  if(guide.blocked&&this.web&&!this.web.zip)this.release();
   if(this.web){let w=this.web;w.age+=dt;let center=this.p.clone().add(V(0,OFFSET,0)),delta=w.a.clone().sub(center),dist=delta.length();
    if(w.zip){this.v.lerp(delta.normalize().multiplyScalar(29),Math.min(1,dt*7));if(dist<4||w.age>3){this.release();this.v.y=3;}}
    else if(this.hang){this.v.multiplyScalar(Math.exp(-dt*5));w.len=clamp(w.len-(input.forward||0)*dt*5,7,100);this.phase='hang';}
@@ -102,14 +106,21 @@ export class Traversal{
     }
    }
   }
+  if(input.swing&&this.road&&!this.turn){
+   const r=this.road,err=Math.abs(this.p[r.cross]-r.line),limit=err>12?18:Math.max(2.5,Math.abs(this.v[r.axis])*.30);
+   // Keep incidental anchor pull from rotating a straight traversal into another street.
+   if(Math.abs(input.steer||0)<.34)this.v[r.cross]=clamp(this.v[r.cross],-limit,limit);
+   if(guide.stopping)this.v[r.axis]=r.sign*clamp(this.v[r.axis]*r.sign,0,Math.sqrt(Math.max(0,guide.edgeAhead-1)*2*12));
+  }
   if(this.v.length()>55)this.v.setLength(55);
   let old=this.p.clone();this.p.addScaledVector(this.v,dt);if(this.web&&!this.web.zip)rope(this.p,this.v,this.web.a,this.web.len);
   this.grounded=false;let landed=false;for(const b of this.city.nearby(this.p,7)){let [x0,x1,z0,z1]=bounds(b,RAD),top=b.h+.53;if(this.p.x<x0||this.p.x>x1||this.p.z<z0||this.p.z>z1)continue;if(old.y>=top-.13&&this.p.y<=top&&this.v.y<=0){this.p.y=top;this.v.y=0;this.grounded=true;landed=true;continue;}if(this.p.y>=top||this.p.y+HEIGHT<0)continue;let gaps=[{d:this.p.x-x0,n:V(-1,0,0),axis:'x',value:x0},{d:x1-this.p.x,n:V(1,0,0),axis:'x',value:x1},{d:this.p.z-z0,n:V(0,0,-1),axis:'z',value:z0},{d:z1-this.p.z,n:V(0,0,1),axis:'z',value:z1}];gaps.sort((a,b)=>a.d-b.d);let g=gaps[0];this.p[g.axis]=g.value+g.n[g.axis]*.04;let inward=this.v.dot(g.n);if(inward<0)this.v.addScaledVector(g.n,-inward);this.collisions++;if(input.swing){if(this.web)this.release(true);this.v.addScaledVector(g.n,2.5);this.v.y=Math.max(this.v.y,3);}else if(!this.web&&move.lengthSq()>.15&&guide.dir.dot(g.n)<-.35&&this.p.y>1.5){this.wall={b,normal:g.n};this.v.y=5;}}
   if(this.p.y<=0){this.p.y=0;this.v.y=Math.max(0,this.v.y);this.grounded=true;landed=true;}
   if(landed&&this.web){if(input.swing&&!this.hang){this.v.y=5;this.grounded=false;}else this.release();}
-  const edge=this.city.bounds-3;for(const axis of ['x','z'])if(Math.abs(this.p[axis])>edge){this.p[axis]=clamp(this.p[axis],-edge,edge);this.v[axis]*=-.3;this.release();this.road=null;this.turn=null;}
+  if(input.swing&&this.road&&!this.turn&&guide.stopping&&(this.p[this.road.axis]-guide.terminal)*this.road.sign>0){this.p[this.road.axis]=guide.terminal;this.v[this.road.axis]=0;if(this.web)this.release();}
+  const edge=this.city.bounds-3;for(const axis of ['x','z'])if(Math.abs(this.p[axis])>edge){this.p[axis]=clamp(this.p[axis],-edge,edge);this.v[axis]=0;this.release();if(!input.swing){this.road=null;this.turn=null;}}
   if(this.p.y>170){this.p.y=170;this.v.y=Math.min(0,this.v.y);}
-  let h=flat(this.v),face=h.length()>1.2?h.normalize():move.lengthSq()>.02?move.clone().normalize():this.heading.clone();let turnRate=this.heading.x*face.z-this.heading.z*face.x;this.bank=mix(this.bank,clamp(turnRate*1.5,-.6,.6),Math.min(1,dt*5));this.heading.lerp(face,Math.min(1,dt*7)).normalize();
+  let h=flat(this.v),face=input.swing&&this.road&&!this.turn?guide.dir.clone():h.length()>1.2?h.normalize():move.lengthSq()>.02?move.clone().normalize():this.heading.clone();let turnRate=this.heading.x*face.z-this.heading.z*face.x;this.bank=mix(this.bank,clamp(turnRate*1.5,-.6,.6),Math.min(1,dt*5));this.heading.lerp(face,Math.min(1,dt*7)).normalize();
   this.state=this.hang?'hang':this.web?(this.web.zip?'zip':'swing'):this.wall?'wall':this.grounded?(Math.hypot(this.v.x,this.v.z)>.6?'run':'idle'):'air';
   if(!this.web&&this.gap<=0)this.phase=this.grounded?'ground':'free';
  }

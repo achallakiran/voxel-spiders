@@ -1,7 +1,7 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js';
 import {build} from './characters.js';
 import {City,makeTraffic} from './city.js';
-import {Traversal,segmentBox} from './traversal.js?v=030';
+import {Traversal,segmentBox} from './traversal.js?v=031';
 const $=id=>document.getElementById(id),V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const scene=new T.Scene();scene.background=new T.Color(0x9abbd2);scene.fog=new T.FogExp2(0x9abbd2,.005);
 const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;$('stage').append(renderer.domElement);

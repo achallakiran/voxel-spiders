@@ -1,7 +1,7 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js';
 import {build} from './characters.js';
 import {City,makeTraffic} from './city.js';
-import {Traversal,segmentBox} from './traversal.js';
+import {Traversal,segmentBox} from './traversal.js?v=030';
 const $=id=>document.getElementById(id),V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const scene=new T.Scene();scene.background=new T.Color(0x9abbd2);scene.fog=new T.FogExp2(0x9abbd2,.005);
 const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;$('stage').append(renderer.domElement);
@@ -89,10 +89,13 @@ function updateCamera(dt){
  camera.fov+=((mode===3?74:65)+Math.min(19,speed*.47)-camera.fov)*smooth;camera.updateProjectionMatrix();
 }
 select('boy');$('loading').hidden=true;
+const debug=new URLSearchParams(location.search).has('debug');let debugPanel=null;
+if(debug){debugPanel=document.createElement('pre');Object.assign(debugPanel.style,{position:'absolute',top:'68px',left:'12px',margin:'0',padding:'8px',background:'#101a2cbb',color:'#fff',font:'11px monospace',pointerEvents:'none',zIndex:'2'});document.body.append(debugPanel);}
 let count=0,qualityTimer=0;function frame(now){requestAnimationFrame(frame);let dt=Math.min(.05,(now-last)/1000);last=now;clock+=dt;fps=fps*.96+(.04/Math.max(.001,dt));if(started&&!paused){let x=touchMove.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),z=-touchMove.y+(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0);let held=swings.size>0||keys.has('KeyF'),controlYaw=held||mode===1?Math.atan2(physics.heading.x,physics.heading.z):yaw;
  let move=V(Math.cos(controlYaw)*x+Math.sin(controlYaw)*z,0,-Math.sin(controlYaw)*x+Math.cos(controlYaw)*z);if(move.length()>1)move.normalize();let inp={move,swing:held,steer:clamp(x,-1,1),forward:clamp(z,-1,1),jump,trick,boost:keys.has('ShiftLeft')||keys.has('ShiftRight')};acc+=dt;while(acc>=1/60){physics.step(1/60,inp);inp.jump=inp.trick=false;jump=trick=false;acc-=1/60;}city.update(physics.p,physics.v,physics.web?.b);traffic.update(dt,clock,physics.p);if(++count%12===0){$('speed').textContent=Math.round(physics.v.length()*3.6)+' km/h';$('state').textContent=physics.state==='air'?'Free fall':physics.state==='wall'?'Wall run':physics.state==='zip'?'Web zip':physics.state==='hang'?'Hanging':physics.state==='swing'?'Swinging':'';}}
  else if(!started)traffic.update(dt,clock,physics.p);
  const h=heroes[selected];animate(h,clock,dt);updateWeb(h);if(!paused)updateCamera(dt);sun.target.position.copy(physics.p);sun.position.copy(physics.p).add(V(-60,105,40));sun.target.updateMatrixWorld();if(gain){let speed=started&&!paused&&!muted?physics.v.length():0;gain.gain.setTargetAtTime(Math.min(.12,speed*.0024),audio.currentTime,.1);filter.frequency.setTargetAtTime(200+speed*35,audio.currentTime,.1);}qualityTimer+=dt;if(qualityTimer>4){qualityTimer=0;let pr=renderer.getPixelRatio();if(fps<30&&pr>.8)renderer.setPixelRatio(Math.max(.8,pr-.15));}
+ if(debugPanel&&count%6===0)debugPanel.textContent=['SWING V2 / '+physics.phase,'shots '+physics.shots+' / releases '+physics.releaseCount,'hand '+(physics.web?(physics.web.hand<0?'L':'R'):'—')+' / anchor '+(physics.web?.b.id||'—'),'planned '+(physics.planned||'—'),'speed '+physics.v.length().toFixed(1)+' m/s / altitude '+physics.p.y.toFixed(1),'release angle '+physics.releaseAngle.toFixed(0)+'°','road '+(physics.road?.axis||'—')+' '+(physics.road?.line??'—')+' / turns '+(physics.turn?'yes':'no'),'collisions '+physics.collisions].join('\n');
  renderer.render(scene,camera);}
 requestAnimationFrame(frame);
 cv.addEventListener('webglcontextlost',e=>{e.preventDefault();$('loading').hidden=false;$('loading').textContent='Graphics context lost. Reload to retry.'});

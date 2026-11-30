@@ -12,13 +12,13 @@ function rope(p,v,a,len){let n=p.clone().add(V(0,OFFSET,0)).sub(a),d=n.length();
 export class Traversal{
  constructor(city){this.city=city;this.p=V();this.v=V();this.heading=V(0,0,1);this.reset();}
  reset(){let b=this.city.spawn;this.p.set(b.x,b.h+.54,b.z+b.d*.20);this.v.set(0,0,0);this.heading.set(0,0,1);this.grounded=true;this.web=null;this.wall=null;this.hang=false;this.state='idle';this.trick=0;this.held=false;this.gap=0;this.search=0;this.nextHand=-1;this.lastHand=1;this.lastAnchor=null;this.road=null;this.turn=null;this.intent=0;this.bank=0;this.phase='idle';this.shots=0;this.collisions=0;this.releaseCount=0;this.releaseAngle=0;this.planned=null;this.upBuffer=0;this.upCooldown=0;this.upCount=0;this.feedback='';this.feedbackTime=0;}
- initRoad(dir){let axis=roadAxis(dir),cross=axis==='z'?'x':'z',sign=dir[axis]<0?-1:1;let line=nearestLine(this.p[cross]);if(Math.abs(line)>160)line=clamp(line,-160,160);this.road={axis,cross,sign,line};this.turn=null;}
+ initRoad(dir){let axis=roadAxis(dir),cross=axis==='z'?'x':'z',sign=dir[axis]<0?-1:1;let line=nearestLine(this.p[cross]);if(!this.city.infinite&&Math.abs(line)>160)line=clamp(line,-160,160);this.road={axis,cross,sign,line};this.turn=null;}
  guide(dt,input){if(!this.road)this.initRoad(flat(this.v).length()>3?flat(this.v):this.heading);let r=this.road,d=direction(r.axis,r.sign),side=right(d),steer=clamp(input.steer??input.move.dot(side),-1,1);this.intent=mix(this.intent,steer,Math.min(1,dt*7));
  let along=this.p[r.axis],cross=this.p[r.cross],next=nearestLine(along+ r.sign*16),dist=(next-along)*r.sign;
  // Only a real joystick/keyboard left-right cue may change the street direction.
  // The last intersection is a deliberate stopping point in the finite test city.
  let requested=Math.abs(steer)>.34?Math.sign(steer):0;
- let terminal=r.sign*160,edgeAhead=(terminal-along)*r.sign;
+ let terminal=r.sign*160,edgeAhead=this.city.infinite?Infinity:(terminal-along)*r.sign;
  if(edgeAhead<22){next=terminal;dist=edgeAhead;}
  if(requested&&edgeAhead<22&&Math.abs(r.line+side[r.cross]*requested*16)>160)requested=0;
  if(!this.turn&&requested&&dist>=-4&&dist<22&&Math.abs(cross-r.line)<23){
@@ -43,7 +43,7 @@ export class Traversal{
   score+=flat(p.clone().sub(this.p)).dot(guide.dir)*.7;score-=Math.abs(p.clone().sub(this.p).dot(right(guide.dir)))*.75;return score;
  }
  chooseAnchor(guide,zip=false,from=null,relaxed=false){let origin=from||this.p.clone().add(V(0,OFFSET,0)),dir=guide.dir,sideVec=right(guide.roadDir||dir),prefer=Math.abs(guide.steer)>.35?Math.sign(guide.steer):this.nextHand,near=this.city.nearby(origin,115),candidates=[];
-  for(const b of near){let [x0,x1,z0,z1]=bounds(b);let top=b.h+.30;let levels=zip?[top]:[Math.min(top,origin.y+22),Math.min(top,origin.y+38),top];let facePoints=[];
+  for(const b of near){if(this.city.anchorReady&&!this.city.anchorReady(b))continue;let [x0,x1,z0,z1]=bounds(b);let top=b.h+.30;let levels=zip?[top]:[Math.min(top,origin.y+22),Math.min(top,origin.y+38),top];let facePoints=[];
    for(let f of [.18,.5,.82]){facePoints.push([x0-.035,mix(z0,z1,f)],[x1+.035,mix(z0,z1,f)],[mix(x0,x1,f),z0-.035],[mix(x0,x1,f),z1+.035]);}
    for(const y of new Set(levels)){if(!zip&&y<origin.y+(relaxed?1.2:4)||zip&&y<origin.y-12)continue;
     for(const [x,z] of facePoints){let a=V(x,y,z),delta=a.clone().sub(origin),d=delta.length(),h=flat(delta),forward=h.dot(dir),lateral=h.dot(sideVec);if(d<(relaxed?3:7)||d>110||forward<(zip?-4:relaxed?-14:2)||h.length()<(relaxed?2:5))continue;let s=lateral<0?-1:1;

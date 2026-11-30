@@ -1,7 +1,7 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js';
 import {build} from './characters.js';
 import {City,makeTraffic} from './city.js';
-import {Traversal,segmentBox} from './traversal.js?v=031';
+import {Traversal,segmentBox} from './traversal.js?v=033';
 const $=id=>document.getElementById(id),V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const scene=new T.Scene();scene.background=new T.Color(0x9abbd2);scene.fog=new T.FogExp2(0x9abbd2,.005);
 const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;$('stage').append(renderer.domElement);
@@ -11,6 +11,9 @@ const ground=new T.Mesh(new T.PlaneGeometry(1100,1100),new T.MeshStandardMateria
 const city=new City(scene),physics=new Traversal(city);city.update(physics.p,physics.v,null,true);const traffic=makeTraffic(scene);
 const heroes={boy:build('boy',scene),girl:build('girl',scene)};for(const h of Object.values(heroes)){h.root.scale.setScalar(.69);h.root.visible=false;}
 let selected='boy',mask=true,started=false,paused=false,mode=0,yaw=0,pitch=.20,viewDrag=0,poseTime=0,lastState='',last=performance.now(),acc=0,clock=0,camPos=V(),camLook=V(),fps=60;
+const BUILD='0.3.3';
+let invertHorizontal=false;try{invertHorizontal=localStorage.getItem('voxel-invert-x')==='true';}catch(e){}
+const horizontalLook=(delta,sensitivity)=>{yaw+=(invertHorizontal?1:-1)*delta*sensitivity;};
 const modes=['Dynamic chase','Front-facing','Cinematic','First person','Panoramic'];
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));let camBank=0,poseBlend=0;
 const keys=new Set(),touchMove={x:0,y:0},swings=new Set();let jump=false,trick=false;
@@ -64,7 +67,7 @@ hold($('swing'),e=>{swings.delete(e.pointerId);$('swing').classList.toggle('held
 hold($('jump'),()=>{},()=>jump=true);hold($('trick'),()=>{},()=>trick=true);
 let jid=null;const joy=$('joy');function joystick(e){const r=joy.getBoundingClientRect();let x=(e.clientX-r.left-r.width/2)/(r.width*.39),y=(e.clientY-r.top-r.height/2)/(r.height*.39),len=Math.max(1,Math.hypot(x,y));touchMove.x=x/len;touchMove.y=y/len;$('stick').style.transform='translate(calc(-50% + '+(touchMove.x*r.width*.29)+'px),calc(-50% + '+(touchMove.y*r.height*.29)+'px))';}
 hold(joy,e=>{if(jid===e.pointerId){jid=null;touchMove.x=touchMove.y=0;$('stick').style.transform='translate(-50%,-50%)';}},e=>{if(jid===null){jid=e.pointerId;joystick(e);}});joy.addEventListener('pointermove',e=>{if(e.pointerId===jid)joystick(e);});
-const looks=new Map();cv.addEventListener('contextmenu',e=>e.preventDefault());cv.addEventListener('pointerdown',e=>{if(!started||paused)return;cv.setPointerCapture(e.pointerId);if(e.pointerType==='mouse'&&e.button===0){swings.add(e.pointerId);}else looks.set(e.pointerId,[e.clientX,e.clientY]);});cv.addEventListener('pointermove',e=>{if(!started||paused)return;let p=looks.get(e.pointerId);if(p){yaw+=(e.clientX-p[0])*.006;pitch=clamp(pitch+(e.clientY-p[1])*.005,-.5,.9);looks.set(e.pointerId,[e.clientX,e.clientY]);viewDrag=1.3;}else if(e.pointerType==='mouse'&&(e.buttons===0||swings.has(e.pointerId))){if(Math.abs(e.movementX)+Math.abs(e.movementY)>0){yaw+=e.movementX*.0035;pitch=clamp(pitch+e.movementY*.0035,-.5,.9);viewDrag=.9;}}});for(const n of ['pointerup','pointercancel','lostpointercapture'])cv.addEventListener(n,e=>{swings.delete(e.pointerId);looks.delete(e.pointerId);});
+const looks=new Map();cv.addEventListener('contextmenu',e=>e.preventDefault());cv.addEventListener('pointerdown',e=>{if(!started||paused)return;cv.setPointerCapture(e.pointerId);if(e.pointerType==='mouse'&&e.button===0){swings.add(e.pointerId);}else looks.set(e.pointerId,[e.clientX,e.clientY]);});cv.addEventListener('pointermove',e=>{if(!started||paused)return;let p=looks.get(e.pointerId);if(p){horizontalLook(e.clientX-p[0],.006);pitch=clamp(pitch+(e.clientY-p[1])*.005,-.5,.9);looks.set(e.pointerId,[e.clientX,e.clientY]);viewDrag=1.3;}else if(e.pointerType==='mouse'&&(e.buttons===0||swings.has(e.pointerId))){if(Math.abs(e.movementX)+Math.abs(e.movementY)>0){horizontalLook(e.movementX,.0035);pitch=clamp(pitch+e.movementY*.0035,-.5,.9);viewDrag=.9;}}});for(const n of ['pointerup','pointercancel','lostpointercapture'])cv.addEventListener(n,e=>{swings.delete(e.pointerId);looks.delete(e.pointerId);});
 let audio,osc,gain,filter;function audioStart(){try{if(!audio){audio=new (window.AudioContext||window.webkitAudioContext)();const b=audio.createBuffer(1,audio.sampleRate*2,audio.sampleRate),data=b.getChannelData(0);for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;osc=audio.createBufferSource();osc.buffer=b;osc.loop=true;filter=audio.createBiquadFilter();filter.type='lowpass';filter.frequency.value=350;gain=audio.createGain();gain.gain.value=0;osc.connect(filter).connect(gain).connect(audio.destination);osc.start();}audio.resume();}catch(e){}}
 let muted=false;$('sound').onclick=()=>{muted=!muted;$('sound').textContent=muted?'Sound: off':'Sound: on';};
 function updateCamera(dt){
@@ -72,7 +75,7 @@ function updateCamera(dt){
  viewDrag=Math.max(0,viewDrag-dt);
  // Automatic heading follow with temporary manual orbit; movement input is independent.
  if(started&&viewDrag===0){yaw+=wrap(heading-yaw)*(1-Math.exp(-dt*3.8));pitch+=(.18-pitch)*(1-Math.exp(-dt*1.7));}
- let fwd=V(Math.sin(yaw),0,Math.cos(yaw)),right=V(fwd.z,0,-fwd.x),desired,look,vertical=clamp(physics.v.y/25,-.65,.65);
+ let fwd=V(Math.sin(yaw),0,Math.cos(yaw)),right=V(-fwd.z,0,fwd.x),desired,look,vertical=clamp(physics.v.y/25,-.65,.65);
  if(!started){desired=focus.clone().add(V(5.5,3.3,-8.5));look=focus.clone().add(V(0,.7,4));}
  else if(mode===3){desired=focus.clone().add(V(0,.56,0)).addScaledVector(fwd,.30);look=desired.clone().addScaledVector(fwd,15).add(V(0,-pitch*9+vertical*4,0));}
  else{
@@ -88,11 +91,14 @@ function updateCamera(dt){
  camera.position.copy(camPos);camBank+=(clamp(physics.bank*.30,-.12,.12)-camBank)*(1-Math.exp(-dt*4));camera.up.set(0,1,0);camera.lookAt(camLook);if(started&&mode!==4)camera.rotateZ(camBank);
  camera.fov+=((mode===3?74:65)+Math.min(19,speed*.47)-camera.fov)*smooth;camera.updateProjectionMatrix();
 }
-select('boy');$('loading').hidden=true;
+select('boy');$('version').textContent='v'+BUILD;
+function refreshInvert(){$('invertX').textContent='Horizontal inversion: '+(invertHorizontal?'on':'off');}
+$('invertX').onclick=()=>{invertHorizontal=!invertHorizontal;try{localStorage.setItem('voxel-invert-x',String(invertHorizontal));}catch(e){}refreshInvert();};refreshInvert();
+$('loading').hidden=true;
 const debug=new URLSearchParams(location.search).has('debug');let debugPanel=null;
 if(debug){debugPanel=document.createElement('pre');Object.assign(debugPanel.style,{position:'absolute',top:'68px',left:'12px',margin:'0',padding:'8px',background:'#101a2cbb',color:'#fff',font:'11px monospace',pointerEvents:'none',zIndex:'2'});document.body.append(debugPanel);}
 let count=0,qualityTimer=0;function frame(now){requestAnimationFrame(frame);let dt=Math.min(.05,(now-last)/1000);last=now;clock+=dt;fps=fps*.96+(.04/Math.max(.001,dt));if(started&&!paused){let x=touchMove.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),z=-touchMove.y+(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0);let held=swings.size>0||keys.has('KeyF'),controlYaw=held||mode===1?Math.atan2(physics.heading.x,physics.heading.z):yaw;
- let move=V(Math.cos(controlYaw)*x+Math.sin(controlYaw)*z,0,-Math.sin(controlYaw)*x+Math.cos(controlYaw)*z);if(move.length()>1)move.normalize();let inp={move,swing:held,steer:clamp(x,-1,1),forward:clamp(z,-1,1),jump,trick,boost:keys.has('ShiftLeft')||keys.has('ShiftRight')};acc+=dt;while(acc>=1/60){physics.step(1/60,inp);inp.jump=inp.trick=false;jump=trick=false;acc-=1/60;}city.update(physics.p,physics.v,physics.web?.b);traffic.update(dt,clock,physics.p);if(++count%12===0){$('speed').textContent=Math.round(physics.v.length()*3.6)+' km/h';$('state').textContent=physics.state==='air'?'Free fall':physics.state==='wall'?'Wall run':physics.state==='zip'?'Web zip':physics.state==='hang'?'Hanging':physics.state==='swing'?'Swinging':'';}}
+ let move=V(-Math.cos(controlYaw)*x+Math.sin(controlYaw)*z,0,Math.sin(controlYaw)*x+Math.cos(controlYaw)*z);if(move.length()>1)move.normalize();let inp={move,swing:held,steer:clamp(x,-1,1),forward:clamp(z,-1,1),jump,trick,boost:keys.has('ShiftLeft')||keys.has('ShiftRight')};acc+=dt;while(acc>=1/60){physics.step(1/60,inp);inp.jump=inp.trick=false;jump=trick=false;acc-=1/60;}city.update(physics.p,physics.v,physics.web?.b);traffic.update(dt,clock,physics.p);if(++count%12===0){$('speed').textContent=Math.round(physics.v.length()*3.6)+' km/h';$('state').textContent=physics.state==='air'?'Free fall':physics.state==='wall'?'Wall run':physics.state==='zip'?'Web zip':physics.state==='hang'?'Hanging':physics.state==='swing'?'Swinging':'';}}
  else if(!started)traffic.update(dt,clock,physics.p);
  const h=heroes[selected];animate(h,clock,dt);updateWeb(h);if(!paused)updateCamera(dt);sun.target.position.copy(physics.p);sun.position.copy(physics.p).add(V(-60,105,40));sun.target.updateMatrixWorld();if(gain){let speed=started&&!paused&&!muted?physics.v.length():0;gain.gain.setTargetAtTime(Math.min(.12,speed*.0024),audio.currentTime,.1);filter.frequency.setTargetAtTime(200+speed*35,audio.currentTime,.1);}qualityTimer+=dt;if(qualityTimer>4){qualityTimer=0;let pr=renderer.getPixelRatio();if(fps<30&&pr>.8)renderer.setPixelRatio(Math.max(.8,pr-.15));}
  if(debugPanel&&count%6===0)debugPanel.textContent=['SWING V2 / '+physics.phase,'shots '+physics.shots+' / releases '+physics.releaseCount,'hand '+(physics.web?(physics.web.hand<0?'L':'R'):'—')+' / anchor '+(physics.web?.b.id||'—'),'planned '+(physics.planned||'—'),'speed '+physics.v.length().toFixed(1)+' m/s / altitude '+physics.p.y.toFixed(1),'release angle '+physics.releaseAngle.toFixed(0)+'°','road '+(physics.road?.axis||'—')+' '+(physics.road?.line??'—')+' / turns '+(physics.turn?'yes':'no'),'collisions '+physics.collisions].join('\n');

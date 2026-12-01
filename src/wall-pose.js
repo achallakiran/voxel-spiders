@@ -13,7 +13,7 @@ function limb(upper,lower,end,target,pole,l1,l2,contact){
  end.quaternion.copy(upper.quaternion).multiply(lower.quaternion).invert().multiply(desired);
 }
 export function crawlPose(hero,wall,position){
- const {root,rig,head,arms,legs}=hero,n=wall.normal,phase=wall.distance/.78,scale=root.scale.x;
+ const {root,rig,head,arms,legs}=hero,n=wall.normal,scale=root.scale.x,cycle=.43,phase=wall.distance/cycle;
  const mantle=wall.mantle,mt=mantle?.t||0;
  root.rotation.set(0,Math.atan2(-n.x,-n.z),0,'YXZ');
  // Physics clearance is .89m; bring the model's torso closer to the facade,
@@ -32,14 +32,14 @@ export function crawlPose(hero,wall,position){
   else{let t=(p-.62)/.38,sm=t*t*(3-2*t);travel=amp*(-.5+sm);lift=Math.sin(t*Math.PI)*.14;}
   return {travel,lift};
  }
- for(const a of arms){let s=a.s,st=stride(s>0?.5:0,.31);
-  a.a.position.set(s*.47,.36,.08);
-  const target=V(s*.77-sx*st.travel,.56-sy*st.travel,palm-st.lift);
+ for(const a of arms){let s=a.s,st=stride(s>0?.5:0,cycle*.62/scale);
+  a.a.position.set(s*.47,.36,.14);
+  const target=V(s*.69-sx*st.travel,.48-sy*st.travel,palm-st.lift);
   if(mantle){target.y=.57+.14*Math.sin(mt*Math.PI);target.z=palm*(1-mt*.45);}
   limb(a.a,a.el,a.hand,target,V(s*.75,-.26,-.6),.31,.30,V(0,0,1));
  }
- for(const l of legs){let s=l.s,st=stride(s>0?0:.5,.38);
-  const target=V(s*.49-sx*st.travel,-.77-sy*st.travel,sole-st.lift);
+ for(const l of legs){let s=l.s,st=stride(s>0?0:.5,cycle*.62/scale);
+  const target=V(s*.46-sx*st.travel,-.71-sy*st.travel,sole-st.lift);
   if(mantle){target.y+=mt*.38;target.z-=mt*.18;}
   limb(l.hip,l.knee,l.foot,target,V(s*.85,.08,-.7),.43,.38,V(0,0,1));
  }

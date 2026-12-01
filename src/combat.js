@@ -47,7 +47,12 @@ export class Combat{
   if(this.encounter&&(dist(h,this.encounter)>47||Math.abs(h.y-this.encounter.y)>20)){for(const e of this.enemies)e.active=false;this.encounter=null;this.action=null;live=false;this.spawnDelay=1.5;}
   this.spawnDelay=Math.max(0,this.spawnDelay-dt);
   if(onGround&&!live&&!this.encounter&&this.spawnDelay===0&&this.health>0){let key=Math.round((h.x+this.city.originX)/64)+','+Math.round((h.z+this.city.originZ)/64)+','+Math.round(h.y/4);if(!this.visited.has(key)&&this.spawn(h,h.y>5?3:4)){this.visited.add(key);if(this.visited.size>128)this.visited.delete(this.visited.values().next().value);}else this.spawnDelay=1.5;}
-  if(this.action){let a=this.action,m=MOVES[a.name];if(a.target&&!a.target.dead)this.face(p,a.target);let prev=a.t;a.t+=dt;
+  if(this.hitstop>0)return;
+  if(this.action){let a=this.action,m=MOVES[a.name];if(a.target&&!a.target.dead){
+    this.face(p,a.target);let d=dist(a.target,h);
+    // Short, collision-checked step into striking distance rather than a teleport.
+    if(a.t<m.hit&&d>1.15&&d<m.reach+.35){let step=Math.min(d-1.15,4.2*dt),nx=h.x+(a.target.x-h.x)/d*step,nz=h.z+(a.target.z-h.z)/d*step;if(this.safe(nx,nz,h.y)&&!this.enemies.some(e=>e!==a.target&&e.active&&!e.dead&&Math.hypot(nx-e.x,nz-e.z)<.90)){h.x=nx;h.z=nz;}}
+   }let prev=a.t;a.t+=dt;
    if(!a.hit&&prev<m.hit&&a.t>=m.hit){a.hit=true;let targets=a.target?[a.target]:[];if(a.name==='kick')targets=this.enemies.filter(e=>e.active&&!e.dead&&dist(e,h)<m.reach&&Math.abs(e.y-h.y)<1);
     for(const e of targets){if(!e.active||e.dead||dist(e,h)>m.reach||Math.abs(e.y-h.y)>1.1)continue;let dx=e.x-h.x,dz=e.z-h.z,d=Math.hypot(dx,dz)||1;if((dx*p.heading.x+dz*p.heading.z)/d<.15)continue;this.hit(e,p,a);}
    }

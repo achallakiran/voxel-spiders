@@ -1,3 +1,4 @@
+import {street,park} from './world/streets.js?v=051';
 import {rng,districtAt} from './world/districts.js?v=050';
 import {templates,structures,rooftopBoxes} from './world/buildings.js?v=050';
 const S=64;
@@ -71,12 +72,8 @@ function building(A,b,r,lod){
  }
 }
 export function generateChunk(ix,iz,lod){
- const A=[],x=0,z=0,r=rng(ix,iz);
- A.push([x,-.13,z,S,.25,S,pal.road],[x,.09,z,46,.20,46,pal.walk],[x,.21,z,42,.08,42,pal.curb]);
- for(let i=-4;i<=4;i++){A.push([x+i*6,.012,z+32,3,.027,.13,pal.line],[x+32,.012,z+i*6,.13,.027,3,pal.line]);}
- if(lod===2){for(let j=0;j<7;j++){A.push([x-19+j*6,.024,z+25,2.8,.033,2,pal.white],[x+25,.024,z-19+j*6,2,.033,2.8,pal.white]);}for(let sign of [-1,1]){tree(A,x+sign*21,z+sign*15,.7+r()*.22);A.push([x+sign*21,1.65,z-sign*21,.14,3.3,.14,pal.metal],[x+sign*21,3.28,z-sign*21,.75,.16,.3,pal.light,pal.light]);}}
- const raw=describeBlock(ix,iz),b=raw?{...raw,x:0,z:0}:null;if(b)building(A,b,r,lod);else {A.push([x,.28,z,41,.08,41,pal.grass],[x,.34,z,3,.12,41,pal.cream],[x,.34,z,41,.12,3,pal.cream],[x+10,.39,z-10,11,.12,9,pal.water]);for(let k=0;k<(lod===2?12:lod===1?5:2);k++)tree(A,x+(r()-.5)*36,z+(r()-.5)*36,.7+r()*.5);}
-
+ const A=[],r=rng(ix,iz),raw=describeBlock(ix,iz),b=raw?{...raw,x:0,z:0}:null;
+ street(A,ix,iz,lod,b);if(b)building(A,b,r,lod);else park(A,ix,iz,lod);
  const buckets=new Map();for(const a of A){let k=a[6]+':'+(a[7]||0);if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(...a.slice(0,6));}
  return [...buckets].map(([key,items])=>({key,data:new Float32Array(items)}));
 }

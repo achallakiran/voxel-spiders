@@ -1,30 +1,30 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js';
-import {pal,rng,describeBlock,generateChunk} from './chunk-data.js?v=041';
+import {pal,rng,describeBlock,generateChunk} from './chunk-data.js?v=050';
 export {describeBlock};
 const S=64,G=new T.BoxGeometry(1,1,1),temp=new T.Object3D();
 const capacity=n=>2**Math.ceil(Math.log2(Math.max(1,n)));
 export class City{
  constructor(scene){this.scene=scene;this.chunks=new Map();this.descriptors=new Map();this.last='';this.pending=[];this.wanted=new Map();this.infinite=true;this.bounds=Infinity;this.generated=0;this.originX=0;this.originZ=0;this.rebases=0;this.materials=new Map();this.pool=new Map();this.poolBytes=0;this.poolCount=0;this.reused=0;this.jobs=new Map();this.ready=[];this.seq=0;this.worker=null;this.workerFailed=false;this.pins=new Set();this.quality=1;
-  try{if(typeof Worker!=='undefined'){this.worker=new Worker(new URL('./chunk-worker.js?v=041',import.meta.url),{type:'module'});this.worker.onmessage=e=>this.receive(e.data);this.worker.onerror=()=>this.disableWorker();}}catch(e){this.disableWorker();}
+  try{if(typeof Worker!=='undefined'){this.worker=new Worker(new URL('./chunk-worker.js?v=050',import.meta.url),{type:'module'});this.worker.onmessage=e=>this.receive(e.data);this.worker.onerror=()=>this.disableWorker();}}catch(e){this.disableWorker();}
  }
  disableWorker(){if(this.worker)this.worker.terminate();this.worker=null;this.workerFailed=true;this.jobs.clear();this.last='';}
  receive(m){let j=this.jobs.get(m.key);if(!j||j.token!==m.token)return;this.jobs.delete(m.key);if(m.error){this.disableWorker();return;}if(this.wanted.get(m.key)===m.lod)this.ready.push(m);}
- descriptor(ix,iz){const k=ix+','+iz;if(!this.descriptors.has(k)){let b=describeBlock(ix,iz);this.descriptors.set(k,b?{...b,x:b.x-this.originX,z:b.z-this.originZ}:null);}return this.descriptors.get(k);}
+ descriptor(ix,iz){const k=ix+','+iz;if(!this.descriptors.has(k)){let b=describeBlock(ix,iz);this.descriptors.set(k,b?{...b,x:b.x-this.originX,z:b.z-this.originZ,volumes:b.parts.map((p,i)=>({id:k,partId:k+':'+i,ix,iz,x:b.x+p.x-this.originX,z:b.z+p.z-this.originZ,w:p.w,d:p.d,y0:p.y0,h:p.y1,role:p.role}))}:null);}return this.descriptors.get(k);}
  get spawn(){return this.descriptor(0,-1);}
  get buildings(){return [...this.descriptors.values()].filter(Boolean);}
  anchorReady(b){return this.chunks.has(b.id);}
- material(key){if(!this.materials.has(key)){const [co,em]=key.split(':').map(Number);this.materials.set(key,new T.MeshStandardMaterial({color:co,roughness:.87,emissive:em||0,emissiveIntensity:em?.45:0}));}return this.materials.get(key);}
+ material(key){if(!this.materials.has(key)){const [co,em]=key.split(':').map(Number);this.materials.set(key,new T.MeshStandardMaterial({color:co,roughness:[0x456f85,0x6e9fb5,0xa1c5d0].includes(co)?.37:.83,metalness:[0x456f85,0x6e9fb5,0xa1c5d0].includes(co)?.18:0,emissive:em||0,emissiveIntensity:em?.45:0}));}return this.materials.get(key);}
  take(key,n){let cap=capacity(n),id=key+'@'+cap,list=this.pool.get(id),mesh;if(list?.length){mesh=list.pop();this.poolBytes-=cap*64;this.poolCount--;this.reused++;}else{mesh=new T.InstancedMesh(G,this.material(key),cap);mesh.userData.poolKey=id;mesh.userData.capacity=cap;}mesh.count=n;return mesh;}
  recycle(mesh){let cap=mesh.userData.capacity,id=mesh.userData.poolKey;if(!id||this.poolCount>=128||this.poolBytes+cap*64>8*1024*1024){mesh.dispose();return;}let list=this.pool.get(id);if(!list)this.pool.set(id,list=[]);list.push(mesh);this.poolCount++;this.poolBytes+=cap*64;}
  make(ix,iz,lod,groups=generateChunk(ix,iz,lod)){const p=new T.Group();p.position.set(ix*S-this.originX,0,iz*S-this.originZ);p.name='chunk '+ix+','+iz;
-  for(const {key,data} of groups){const n=data.length/6,mesh=this.take(key,n),co=Number(key.split(':')[0]);for(let i=0;i<n;i++){let a=i*6;temp.position.set(data[a],data[a+1],data[a+2]);temp.scale.set(data[a+3],data[a+4],data[a+5]);temp.rotation.set(0,0,0);temp.updateMatrix();mesh.setMatrixAt(i,temp.matrix);}mesh.instanceMatrix.needsUpdate=true;mesh.receiveShadow=true;mesh.castShadow=lod===2&&co!==pal.road&&co!==pal.walk&&co!==pal.glass&&co!==pal.glass2;mesh.computeBoundingSphere();p.add(mesh);}
+  for(const {key,data} of groups){const n=data.length/6,mesh=this.take(key,n),co=Number(key.split(':')[0]);for(let i=0;i<n;i++){let a=i*6;temp.position.set(data[a],data[a+1],data[a+2]);temp.scale.set(data[a+3],data[a+4],data[a+5]);temp.rotation.set(0,0,0);temp.updateMatrix();mesh.setMatrixAt(i,temp.matrix);}mesh.instanceMatrix.needsUpdate=true;mesh.receiveShadow=true;mesh.castShadow=lod===2&&co!==pal.road&&co!==pal.walk&&co!==pal.glass&&co!==pal.glass2&&![0x456f85,0x6e9fb5,0xa1c5d0].includes(co);mesh.computeBoundingSphere();p.add(mesh);}
   return {p,lod};
  }
  install(k,lod,groups){let [x,z]=k.split(',').map(Number),old=this.chunks.get(k),fresh=this.make(x,z,lod,groups);this.scene.add(fresh.p);this.chunks.set(k,fresh);if(old)this.dispose(old);this.generated++;}
  dispose(v){this.scene.remove(v.p);for(const o of [...v.p.children]){v.p.remove(o);if(o.isInstancedMesh)this.recycle(o);}}
  setQuality(q){q=Math.max(0,Math.min(2,q));if(q!==this.quality){this.quality=q;this.last='';}}
  // Keep integer world IDs; only rendering/physics local coordinates shift.
- rebase(dx,dz){if(!dx&&!dz)return;this.originX+=dx;this.originZ+=dz;this.rebases++;for(const b of this.descriptors.values())if(b){b.x-=dx;b.z-=dz;}for(const v of this.chunks.values()){v.p.position.x-=dx;v.p.position.z-=dz;}}
+ rebase(dx,dz){if(!dx&&!dz)return;this.originX+=dx;this.originZ+=dz;this.rebases++;for(const b of this.descriptors.values())if(b){b.x-=dx;b.z-=dz;for(const p of b.volumes){p.x-=dx;p.z-=dz;}}for(const v of this.chunks.values()){v.p.position.x-=dx;v.p.position.z-=dz;}}
  update(pos,vel,anchor,force=false,wall=null){
   const cx=Math.round((pos.x+this.originX)/S),cz=Math.round((pos.z+this.originZ)/S),ax=Math.round((pos.x+this.originX+vel.x*3)/S),az=Math.round((pos.z+this.originZ+vel.z*3)/S);
   const pin=new Set([anchor?.id,wall?.id].filter(Boolean));this.pins=pin;
@@ -54,7 +54,7 @@ export class City{
   // Requeue obsolete worker results when the desired LOD changes mid-flight.
   if(!this.pending.length&&!this.jobs.size&&!this.ready.length){for(const [k,lod] of this.wanted)if((!this.chunks.has(k)||this.chunks.get(k).lod!==lod)&&!(this.pins.has(k)&&this.chunks.has(k)))this.pending.push({key:k,lod});}
  }
- nearby(pos,r=100){let out=[],pad=r+22,wx=pos.x+this.originX,wz=pos.z+this.originZ;for(let z=Math.ceil((wz-pad)/S);z<=Math.floor((wz+pad)/S);z++)for(let x=Math.ceil((wx-pad)/S);x<=Math.floor((wx+pad)/S);x++){let b=this.descriptor(x,z);if(b&&Math.abs(b.x-pos.x)<r+b.w/2&&Math.abs(b.z-pos.z)<r+b.d/2)out.push(b);}return out;}
+ nearby(pos,r=100){let out=[],pad=r+22,wx=pos.x+this.originX,wz=pos.z+this.originZ;for(let z=Math.ceil((wz-pad)/S);z<=Math.floor((wz+pad)/S);z++)for(let x=Math.ceil((wx-pad)/S);x<=Math.floor((wx+pad)/S);x++){let b=this.descriptor(x,z);if(b&&Math.abs(b.x-pos.x)<r+b.w/2&&Math.abs(b.z-pos.z)<r+b.d/2)for(const p of b.volumes)if(Math.abs(p.x-pos.x)<r+p.w/2&&Math.abs(p.z-pos.z)<r+p.d/2)out.push(p);}return out;}
  surface(pos){let y=0;for(const b of this.nearby(pos,5)){if(Math.abs(pos.x-b.x)<b.w/2&&Math.abs(pos.z-b.z)<b.d/2)y=Math.max(y,b.h+.53);}return y;}
 }
 export function makeTraffic(scene){const group=new T.Group();scene.add(group);let r=rng(98,24),cars=[],people=[],geo=new T.BoxGeometry(1,1,1),materials=new Map();function cube(parent,x,y,z,w,h,d,c){let m=materials.get(c);if(!m){m=new T.MeshStandardMaterial({color:c,roughness:.85});materials.set(c,m);}let o=new T.Mesh(geo,m);o.position.set(x,y,z);o.scale.set(w,h,d);o.receiveShadow=true;parent.add(o);return o}

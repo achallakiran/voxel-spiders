@@ -1,8 +1,9 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js';
 import {build} from './characters.js';
 import {City,makeTraffic} from './city.js?v=052';
-import {Traversal,segmentBox} from './traversal.js?v=052';
+import {Traversal,segmentBox} from './traversal.js?v=053';
 import {makeBoats} from './entities/boats.js?v=052';
+import {crawlPose} from './wall-pose.js?v=053';
 import {InputManager} from './input.js?v=034';
 const $=id=>document.getElementById(id),V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const scene=new T.Scene();scene.background=new T.Color(0xc3c6ce);scene.fog=new T.FogExp2(0xc3c6ce,.0038);
@@ -13,7 +14,7 @@ const ground=new T.Mesh(new T.PlaneGeometry(1100,1100),new T.MeshStandardMateria
 const city=new City(scene),physics=new Traversal(city);city.update(physics.p,physics.v,null,true);const traffic=makeTraffic(scene),boats=makeBoats(scene);
 const heroes={boy:build('boy',scene),girl:build('girl',scene)};for(const h of Object.values(heroes)){h.root.scale.setScalar(.69);h.root.visible=false;}
 let selected='boy',mask=true,started=false,paused=false,mode=0,yaw=0,pitch=.20,viewDrag=0,poseTime=0,lastState='',last=performance.now(),acc=0,clock=0,camPos=V(),camLook=V(),fps=60;
-const BUILD='0.5.2';
+const BUILD='0.5.3';
 let invertHorizontal=false;try{invertHorizontal=localStorage.getItem('voxel-invert-x')==='true';}catch(e){}
 const horizontalLook=(delta,sensitivity)=>{yaw+=(invertHorizontal?1:-1)*delta*sensitivity;};
 const modes=['Dynamic chase','Front-facing','Cinematic','First person','Panoramic'];
@@ -30,7 +31,7 @@ function animate(h,t,dt){let {root,rig,head,arms,legs,pony}=h,st=physics.state,w
  root.position.copy(physics.p);root.rotation.set(0,Math.atan2(physics.heading.x,physics.heading.z),0,'YXZ');rig.position.set(0,1.43,0);rig.rotation.set(0,0,0);head.position.set(0,.86,0);head.rotation.set(.025*q,.08*Math.sin(t*2),0);head.visible=mode!==3||!started;
  for(const a of arms){a.a.position.set(a.s*.47,.36,0);a.a.rotation.set(0,0,a.s*.16);a.el.rotation.set(-.1,0,0);a.hand.rotation.set(0,0,0);}
  for(const l of legs){l.hip.rotation.set(0,0,l.s*.045);l.knee.rotation.set(.06,0,0);l.foot.rotation.set(0,0,0);}
- if(st==='run'||st==='wall'){rig.rotation.x=st==='run'?.15:0;rig.position.y+=.07*Math.abs(wave);for(const a of arms){a.a.rotation.x=wave*.65*a.s;a.el.rotation.x=-.8;}for(const l of legs){l.hip.rotation.x=-wave*.72*l.s;l.knee.rotation.x=.15+Math.max(0,wave*l.s)*.8;}}
+ if(st==='run'){rig.rotation.x=.15;rig.position.y+=.07*Math.abs(wave);for(const a of arms){a.a.rotation.x=wave*.65*a.s;a.el.rotation.x=-.8;}for(const l of legs){l.hip.rotation.x=-wave*.72*l.s;l.knee.rotation.x=.15+Math.max(0,wave*l.s)*.8;}}
  if(st==='idle')rig.position.y+=.028*Math.sin(t*3);
  if(st==='swim'){root.position.y-=.8;rig.rotation.x=.28;rig.position.y+=.08*Math.sin(t*5);for(const a of arms){a.a.rotation.x=Math.sin(t*6+a.s*Math.PI/2)*.75-.65;a.el.rotation.x=-.65;}for(const l of legs){l.hip.rotation.x=Math.sin(t*7+l.s*Math.PI/2)*.35;l.knee.rotation.x=.42;}}
  if(st==='air'){rig.rotation.x=clamp(-physics.v.y*.023,-.45,.55);for(const a of arms){aim(a,[a.s*.85,-.5,.28],[a.s*.5,-.75,.3]);}legs[0].hip.rotation.x=-.5;legs[0].knee.rotation.x=.8;legs[1].hip.rotation.x=.35;legs[1].knee.rotation.x=.65;if(physics.trick>0)rig.rotation.x=(1-physics.trick/.85)*Math.PI*2;}
@@ -49,7 +50,7 @@ function animate(h,t,dt){let {root,rig,head,arms,legs,pony}=h,st=physics.state,w
  }
  if(st==='air'&&physics.phase==='transfer'){rig.rotation.x=clamp(-physics.v.y*.025,-.45,.4);rig.rotation.z=physics.bank*.45;let side=physics.nextHand;for(const a of arms)aim(a,[a.s*.9,-.26,.32],[a.s*.62,-.55,.45]);legs[0].hip.rotation.x=-.4;legs[0].knee.rotation.x=.8;legs[1].hip.rotation.x=.25;legs[1].knee.rotation.x=.46;}
  if(st==='hang'){root.position.y+=2.05;root.rotation.z=Math.PI;arms.forEach(a=>{a.a.rotation.z=a.s*.35;a.el.rotation.x=-.7});legs.forEach(l=>{l.hip.rotation.x=-.38;l.knee.rotation.x=.72});}
- if(st==='wall'&&physics.wall){let n=physics.wall.normal;root.rotation.set(-1.38,Math.atan2(-n.x,-n.z),0,'YXZ');root.position.y+=.12;root.updateMatrixWorld(true);const bounds=new T.Box3();h.rig.traverse(o=>{if(o.isMesh){let visible=true;for(let p=o;p&&p!==h.rig;p=p.parent)if(!p.visible)visible=false;if(!visible)return;if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();bounds.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld));}});let b=physics.wall.b;let plane=n.x!==0?b.x+n.x*(b.w/2+.25):b.z+n.z*(b.d/2+.25),edge=n.x!==0?(n.x>0?bounds.min.x:bounds.max.x):(n.z>0?bounds.min.z:bounds.max.z),shift=(plane-edge)*(n.x||n.z)+.035;root.position.addScaledVector(n,shift);}
+ if(st==='wall'&&physics.wall)crawlPose(h,physics.wall,physics.p);
  if(hadPose&&st!=='wall'&&st!=='hang'&&h.prevState!=='wall'&&h.prevState!=='hang'&&physics.trick<=0){
   let blend=1-Math.exp(-dt*(st==='swing'?22:16));joints.forEach((j,i)=>{let target=j.quaternion.clone(),p=j.position.clone();j.quaternion.copy(prev[i].q).slerp(target,blend);j.position.copy(prev[i].p).lerp(p,blend);});
  }h.prevState=st;
@@ -64,6 +65,8 @@ function rebaseWorld(dx,dz){
  city.rebase(dx,dz);physics.p.x-=dx;physics.p.z-=dz;
  if(physics.web){physics.web.a.x-=dx;physics.web.a.z-=dz;}
  if(physics.road)physics.road.line-=physics.road.cross==='x'?dx:dz;
+ if(physics.wall?.corner){physics.wall.corner.x-=dx;physics.wall.corner.z-=dz;}
+ if(physics.wall?.mantle){for(const k of ['start','end']){physics.wall.mantle[k].x-=dx;physics.wall.mantle[k].z-=dz;}}
  if(physics.turn)for(const k of ['intersection','start','end']){physics.turn[k].x-=dx;physics.turn[k].z-=dz;}
  for(const p of [camPos,camLook,camera.position,ground.position,sun.position,sun.target.position]){p.x-=dx;p.z-=dz;}
  for(const h of Object.values(heroes)){h.root.position.x-=dx;h.root.position.z-=dz;}
@@ -110,7 +113,7 @@ function refreshInvert(){$('invertX').textContent='Horizontal inversion: '+(inve
 $('invertX').onclick=()=>{invertHorizontal=!invertHorizontal;try{localStorage.setItem('voxel-invert-x',String(invertHorizontal));}catch(e){}refreshInvert();};refreshInvert();
 $('loading').hidden=true;
 let count=0,qualityTimer=0,fastWindows=0,slowWindows=0;function frame(now){requestAnimationFrame(frame);let dt=Math.min(.05,(now-last)/1000);last=now;clock+=dt;fps=fps*.96+(.04/Math.max(.001,dt));if(started&&!paused){let x=touchMove.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),z=-touchMove.y+(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0);let held=swings.size>0||keys.has('KeyF'),controlYaw=held||mode===1?Math.atan2(physics.heading.x,physics.heading.z):yaw;
- let move=V(-Math.cos(controlYaw)*x+Math.sin(controlYaw)*z,0,Math.sin(controlYaw)*x+Math.cos(controlYaw)*z);if(move.length()>1)move.normalize();let inp={move,steer:clamp(x,-1,1),forward:clamp(z,-1,1),boost:keys.has('ShiftLeft')||keys.has('ShiftRight')};acc+=dt;while(acc>=1/60){physics.step(1/60,{...inp,...input.next()});acc-=1/60;}if(Math.max(Math.abs(physics.p.x),Math.abs(physics.p.z))>2048){rebaseWorld(Math.round(physics.p.x/64)*64,Math.round(physics.p.z/64)*64);}city.update(physics.p,physics.v,physics.web?.b,false,physics.wall?.b);traffic.update(dt,clock,physics.p);if(++count%12===0){$('speed').textContent=Math.round(physics.v.length()*3.6)+' km/h';$('state').textContent=physics.state==='swim'?'Swimming':physics.state==='air'?'Free fall':physics.state==='wall'?'Wall run':physics.state==='zip'?'Web zip':physics.state==='hang'?'Hanging':physics.state==='swing'?'Swinging':'';}}
+ let move=V(-Math.cos(controlYaw)*x+Math.sin(controlYaw)*z,0,Math.sin(controlYaw)*x+Math.cos(controlYaw)*z);if(move.length()>1)move.normalize();let inp={move,steer:clamp(x,-1,1),forward:clamp(z,-1,1),boost:keys.has('ShiftLeft')||keys.has('ShiftRight')};acc+=dt;while(acc>=1/60){physics.step(1/60,{...inp,...input.next()});acc-=1/60;}if(Math.max(Math.abs(physics.p.x),Math.abs(physics.p.z))>2048){rebaseWorld(Math.round(physics.p.x/64)*64,Math.round(physics.p.z/64)*64);}city.update(physics.p,physics.v,physics.web?.b,false,physics.wall?.b);traffic.update(dt,clock,physics.p);if(++count%12===0){$('speed').textContent=Math.round(physics.v.length()*3.6)+' km/h';$('state').textContent=physics.state==='swim'?'Swimming':physics.state==='air'?'Free fall':physics.state==='wall'?'Wall climb':physics.state==='zip'?'Web zip':physics.state==='hang'?'Hanging':physics.state==='swing'?'Swinging':'';}}
  else if(!started){city.update(physics.p,physics.v,null);traffic.update(dt,clock,physics.p);}
  if(!paused)boats.update(dt,clock,physics.p,city.originX,city.originZ);const h=heroes[selected];animate(h,clock,dt);updateWeb(h);if(!paused)updateCamera(dt);ground.position.x=Math.round(physics.p.x/64)*64;ground.position.z=Math.round(physics.p.z/64)*64;sun.target.position.copy(physics.p);sun.position.copy(physics.p).add(V(-88,76,55));sun.target.updateMatrixWorld();if(gain){let speed=started&&!paused&&!muted?physics.v.length():0;gain.gain.setTargetAtTime(Math.min(.12,speed*.0024),audio.currentTime,.1);filter.frequency.setTargetAtTime(200+speed*35,audio.currentTime,.1);}qualityTimer+=dt;if(qualityTimer>4){qualityTimer=0;let pr=renderer.getPixelRatio();if(fps<30){slowWindows++;fastWindows=0;if(slowWindows>=2){renderer.setPixelRatio(Math.max(.75,pr-.15));city.setQuality(0);slowWindows=0;}}else if(fps>53){fastWindows++;slowWindows=0;if(fastWindows>=3){renderer.setPixelRatio(Math.min(devicePixelRatio,1.5,pr+.1));city.setQuality(1);fastWindows=0;}}else{fastWindows=slowWindows=0;}}
  renderer.render(scene,camera);}

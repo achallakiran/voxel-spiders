@@ -29,7 +29,7 @@ function building(A,b,r,lod){
   let co=role==='crown'?trim:facade;put(x,mid,z,w,H,d,co);
   put(x,y1+.20,z,w+.18,.40,d+.18,trim);put(x,y1+.465,z,Math.max(.1,w-.12),.13,Math.max(.1,d-.12),pal.roof);
   if(lod===0||role==='crown'){
-   if(role==='crown'&&[15,17].includes(b.type)&&w>2&&d>2&&lod>0){for(const sign of [-1,1])put(x,y0+H*.50,z+sign*(d/2+.04),w*.48,Math.min(H*.56,w*.48),.08,dark);}
+   if(role==='crown'&&lod>0&&w>2&&d>2){for(const sign of [-1,1]){put(x,y0+H*.50,z+sign*(d/2+.04),w*.48,Math.min(H*.56,w*.48),.08,dark);put(x+sign*(w/2+.04),y0+H*.50,z,.08,Math.min(H*.56,d*.48),d*.48,dark);}}
    continue;
   }
   // Medium detail preserves the rhythm of all four façades.
@@ -37,14 +37,18 @@ function building(A,b,r,lod){
   const bottom=Math.max(y0+2.4,y0===0?5.4:0);
   if(lod===1){for(let y=bottom;y<y1-1;y+=step*2){for(const sign of [-1,1]){put(x,y,z+sign*(d/2+.04),w*.88,1.8,.08,glass[0]);put(x+sign*(w/2+.04),y,z,.08,1.8,d*.88,glass[0]);}}continue;}
   let floor=0;
+  if(b.type===15&&y0>0&&w>=5&&d>=5){
+   const clockY=y1-Math.min(3.4,H*.27),sz=Math.min(w*.57,d*.57,H*.43);
+   for(const sign of [-1,1]){let zz=z+sign*(d/2+.24),xx=x+sign*(w/2+.24);put(x,clockY,zz,sz+.36,sz+.36,.13,dark);put(x,clockY,zz+sign*.09,sz,sz,.07,0xe8d8b8);put(x,clockY+sz*.14,zz+sign*.16,.13,sz*.29,.04,dark);put(x+sz*.13,clockY,zz+sign*.16,sz*.27,.13,.04,dark);put(xx,clockY,z,.13,sz+.36,sz+.36,dark);put(xx+sign*.09,clockY,z,.07,sz,sz,0xe8d8b8);put(xx+sign*.16,clockY+sz*.14,z,.04,sz*.29,.13,dark);put(xx+sign*.16,clockY,z+sz*.13,.04,.13,sz*.27,dark);}
+  }
   for(let y=bottom;y<y1-1.25;y+=step,floor++){
    for(const sign of [-1,1]){
     for(let k=0;k<cols;k++){let px=x+(k-(cols-1)/2)*w/cols,gw=Math.min(glassStyle?3.0:2.2,w/cols*.74),gh=glassStyle?2.7:2.35,g=glass[Math.floor(r()*glass.length)];
-     put(px,y,z+sign*(d/2+.09),gw+.24,gh+.28,.16,trim);put(px,y,z+sign*(d/2+.20),gw,gh,.075,g);
+     put(px,y,z+sign*(d/2+.09),gw+.24,gh+.28,.16,trim);put(px,y,z+sign*(d/2+.20),gw,gh,.075,b.type===19?dark:g);
      if((brick||stone)&&floor%3===0&&k%3===1){put(px,y-1.45,z+sign*(d/2+.40),gw+.48,.19,.68,trim);}
     }
     for(let k=0;k<rows;k++){let pz=z+(k-(rows-1)/2)*d/rows,gw=Math.min(glassStyle?3.0:2.2,d/rows*.74),gh=glassStyle?2.7:2.35;
-     put(x+sign*(w/2+.09),y,pz,.16,gh+.28,gw+.24,trim);put(x+sign*(w/2+.20),y,pz,.075,gh,gw,glass[Math.floor(r()*glass.length)]);
+     put(x+sign*(w/2+.09),y,pz,.16,gh+.28,gw+.24,trim);put(x+sign*(w/2+.20),y,pz,.075,gh,gw,b.type===19?dark:glass[Math.floor(r()*glass.length)]);
     }
    }
    if(floor%3===0||deco){put(x,y+1.52,z,w+.24,.16,d+.24,trim);}
@@ -54,6 +58,13 @@ function building(A,b,r,lod){
   // Ground floor entrances, lobby glazing, awnings, storefront panels.
   if(y0===0){for(const sign of [-1,1]){for(let k=-1;k<=1;k++){let px=x+k*Math.min(5,w*.26);put(px,2.0,z+sign*(d/2+.10),3.6,3.4,.18,dark);put(px,2.0,z+sign*(d/2+.23),3.12,2.85,.09,glass[1]);if(retail||brick){let ac=accents[(b.type+k+4)%4];put(px,3.75,z+sign*(d/2+.46),3.85,.30,.82,ac);put(px,4.18,z+sign*(d/2+.18),3.55,.38,.14,trim);}}}
    for(const sign of [-1,1])put(x+sign*(w/2+.06),2.0,z,.12,3.1,Math.min(8,d*.56),glass[0]);
+   for(const sign of [-1,1]){
+    let front=z+sign*(d/2+.31);
+    if(b.type===14){put(x,5.7,front,Math.min(w*.75,18),2.4,.30,0xa54c60);put(x,5.7,front+sign*.18,Math.min(w*.63,15),1.65,.07,0xe6c681);for(let k=-5;k<=5;k++)put(x+k*1.25,4.8,front+sign*.22,.22,.22,.12,0xffd794,0xffd794);}
+    if(b.type===16||b.type===17){for(const k of [-2,-1,1,2])put(x+k*w*.15,3.2,front,.48,5.9,.42,trim);put(x,6.35,front,w*.78,.50,.54,trim);}
+    if(b.type===18){for(const k of [-1,1]){put(x+k*w*.21,2.5,front,w*.26,4.4,.25,pal.metal);for(let j=0;j<7;j++)put(x+k*w*.21,.6+j*.57,front+sign*.14,w*.26,.065,.05,dark);}}
+    if(b.type===10||b.type===12){put(x,4.8,front,Math.min(w*.80,20),.85,.26,accents[b.type%4]);for(let k=-3;k<=3;k++)put(x+k*1.6,4.8,front+sign*.15,.72,.26,.06,trim);}
+   }
   }
   // Low-profile edge trim, deliberately below collision surface. Structural equipment uses the shared boxes.
   if(!b.spawn&&w>10&&d>10){for(const sign of [-1,1]){put(x,y1+.29,z+sign*(d/2-.18),w,.32,.22,trim);put(x+sign*(w/2-.18),y1+.29,z,.22,.32,d,trim);}}

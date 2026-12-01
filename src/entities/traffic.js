@@ -1,3 +1,4 @@
+import {riverX,isOpenWater} from '../world/waterfront.js?v=052';
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js';
 import {rng} from '../world/districts.js?v=050';
 const colors=[0xdcb342,0x517da8,0xc65859,0xd9d6c9,0x344753,0x6e9484,0xa58ab2,0x8d8277];
@@ -38,7 +39,7 @@ const wrap=(v,center,span)=>center+((v-center+span/2)%span+span)%span-span/2;
 const nearest=v=>Math.round((v-32)/64)*64+32;
 const ahead=(v,dir)=>dir>0?Math.ceil((v-32)/64)*64+32:Math.floor((v-32)/64)*64+32;
 export function makeTraffic(scene){
- const group=new T.Group();scene.add(group);const r=rng(98,24),cars=[],people=[],geo=new T.BoxGeometry(1,1,1),materials=new Map(),temp=new T.Object3D();
+ const group=new T.Group();scene.add(group);let originX=0,originZ=0;const r=rng(98,24),cars=[],people=[],geo=new T.BoxGeometry(1,1,1),materials=new Map(),temp=new T.Object3D();
  function model(parent,parts){let buckets=new Map();for(const a of parts){let c=a[6];if(!buckets.has(c))buckets.set(c,[]);buckets.get(c).push(a);}for(const [c,items] of buckets){if(!materials.has(c))materials.set(c,new T.MeshStandardMaterial({color:c,roughness:.82}));let mesh=new T.InstancedMesh(geo,materials.get(c),items.length);items.forEach((a,i)=>{temp.position.set(a[0],a[1],a[2]);temp.scale.set(a[3],a[4],a[5]);temp.updateMatrix();mesh.setMatrixAt(i,temp.matrix)});mesh.computeBoundingSphere();mesh.receiveShadow=true;parent.add(mesh);}}
  for(let i=0;i<36;i++){let type=i%18,g=new T.Group(),axis=i%2,dir=i%4<2?1:-1;group.add(g);model(g,vehicleParts(type,colors[i%8]));let lane=32+64*(Math.floor(i/4)%7-3)+dir*(axis?4:-4),l=config[type][1];let t=(Math.floor(i/28)*96)+(i%4)*19-150+r()*6;cars.push({g,type,axis,dir,lane,t,v:0,max:type>=11?6.5+r()*2:8+r()*4,l});}
  for(let i=0;i<32;i++){let g=new T.Group();group.add(g);const p=pedestrianParts(i);g.scale.setScalar(p.tall);model(g,p.body);let legs=[];for(let q of [-1,1]){let l=new T.Group();l.position.set(q*.13,.67,0);model(l,p.leg);g.add(l);legs.push(l);}let axis=i%2,dir=i%4<2?1:-1;people.push({g,legs,axis,dir,lane:32+64*(Math.floor(i/4)%7-3)+(i%3===0?11:-11),t:r()*240-120,v:.9+r()*.5});}
@@ -49,8 +50,8 @@ export function makeTraffic(scene){
   o.t=wrap(o.t,pos[axis],range);
   if(Math.abs(o.lane-pos[cross])>range*.52)o.lane=nearest(pos[cross])+offset+64*((o.type??Math.floor(o.t/20))%3-1);
  }
- function place(o,pos,person){o.g.position.set(o.axis?o.lane:o.t,person?.24:0,o.axis?o.t:o.lane);o.g.rotation.y=o.axis?(o.dir>0?0:Math.PI):(o.dir>0?Math.PI/2:-Math.PI/2);o.g.visible=Math.hypot(o.g.position.x-pos.x,o.g.position.z-pos.z)<(person?85:150)&&pos.y<(person?90:150);}
- return {cars,people,rebase(dx,dz){for(const o of [...cars,...people]){o.t-=o.axis?dz:dx;o.lane-=o.axis?dx:dz;o.g.position.x-=dx;o.g.position.z-=dz;}},
+ function place(o,pos,person){o.g.position.set(o.axis?o.lane:o.t,person?.24:0,o.axis?o.t:o.lane);o.g.rotation.y=o.axis?(o.dir>0?0:Math.PI):(o.dir>0?Math.PI/2:-Math.PI/2);const wx=o.g.position.x+originX,wz=o.g.position.z+originZ;o.g.visible=Math.hypot(o.g.position.x-pos.x,o.g.position.z-pos.z)<(person?85:150)&&pos.y<(person?90:150)&&!isOpenWater(wx,wz)&&!(o.axis&&riverX(wx));}
+ return {cars,people,rebase(dx,dz){originX+=dx;originZ+=dz;for(const o of [...cars,...people]){o.t-=o.axis?dz:dx;o.lane-=o.axis?dx:dz;o.g.position.x-=dx;o.g.position.z-=dz;}},
  update(dt,time,pos){
   for(const o of cars)recycle(o,pos,false);
   for(const o of cars){let target=o.max,ix=ahead(o.t,o.dir),dist=(ix-o.t)*o.dir,stop=10+o.l/2;
@@ -59,6 +60,6 @@ export function makeTraffic(scene){
    o.v+=(target-o.v)*Math.min(1,dt*(target<o.v?5:2));let step=Math.min(o.v*dt,clearance);if(!signalGreen(o.axis,time)&&dist>=stop-.25)step=Math.min(step,Math.max(0,dist-stop));o.t+=o.dir*step;place(o,pos,false);
   }
   for(const o of people){recycle(o,pos,true);let d=(ahead(o.t,o.dir)-o.t)*o.dir,go=signalGreen(o.axis,time)||d>14||d<10;let step=go?o.v*dt:0;o.t+=o.dir*step;place(o,pos,true);if(o.g.visible)o.legs.forEach((l,i)=>l.rotation.x=go?Math.sin(time*6+i*Math.PI)*.55:0);}
-  let cx=nearest(pos.x),cz=nearest(pos.z);for(let i=0;i<heads.length;i++){let h=heads[i],j=Math.floor(i/2),x=cx+(j%3-1)*64,z=cz+(Math.floor(j/3)-1)*64;h.g.position.set(x+(h.axis?9:-9),.24,z+(h.axis?-9:9));h.g.rotation.y=h.axis?0:Math.PI/2;let green=signalGreen(h.axis,time),phase=time%24,amber=h.axis?phase>=22:phase>=10&&phase<12;h.lights[0].color.setHex(!green&&!amber?0xf04b43:0x282d32);h.lights[1].color.setHex(amber?0xffc14b:0x282d32);h.lights[2].color.setHex(green?0x56e080:0x282d32);}
+  let cx=nearest(pos.x),cz=nearest(pos.z);for(let i=0;i<heads.length;i++){let h=heads[i],j=Math.floor(i/2),x=cx+(j%3-1)*64,z=cz+(Math.floor(j/3)-1)*64;h.g.position.set(x+(h.axis?9:-9),.24,z+(h.axis?-9:9));h.g.visible=!riverX(h.g.position.x+originX);h.g.rotation.y=h.axis?0:Math.PI/2;let green=signalGreen(h.axis,time),phase=time%24,amber=h.axis?phase>=22:phase>=10&&phase<12;h.lights[0].color.setHex(!green&&!amber?0xf04b43:0x282d32);h.lights[1].color.setHex(amber?0xffc14b:0x282d32);h.lights[2].color.setHex(green?0x56e080:0x282d32);}
  }};
 }

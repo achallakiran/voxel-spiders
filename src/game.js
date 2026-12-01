@@ -1,6 +1,6 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js';
 import {build} from './characters.js';
-import {City,makeTraffic} from './city.js?v=050';
+import {City,makeTraffic} from './city.js?v=051';
 import {Traversal,segmentBox} from './traversal.js?v=050';
 import {InputManager} from './input.js?v=034';
 const $=id=>document.getElementById(id),V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -12,7 +12,7 @@ const ground=new T.Mesh(new T.PlaneGeometry(1100,1100),new T.MeshStandardMateria
 const city=new City(scene),physics=new Traversal(city);city.update(physics.p,physics.v,null,true);const traffic=makeTraffic(scene);
 const heroes={boy:build('boy',scene),girl:build('girl',scene)};for(const h of Object.values(heroes)){h.root.scale.setScalar(.69);h.root.visible=false;}
 let selected='boy',mask=true,started=false,paused=false,mode=0,yaw=0,pitch=.20,viewDrag=0,poseTime=0,lastState='',last=performance.now(),acc=0,clock=0,camPos=V(),camLook=V(),fps=60;
-const BUILD='0.5.0';
+const BUILD='0.5.1';
 let invertHorizontal=false;try{invertHorizontal=localStorage.getItem('voxel-invert-x')==='true';}catch(e){}
 const horizontalLook=(delta,sensitivity)=>{yaw+=(invertHorizontal?1:-1)*delta*sensitivity;};
 const modes=['Dynamic chase','Front-facing','Cinematic','First person','Panoramic'];

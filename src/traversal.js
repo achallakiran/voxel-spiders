@@ -11,7 +11,7 @@ function inside(b,p,pad=RAD){const [x0,x1,z0,z1]=bounds(b,pad);return p.x>x0&&p.
 function rope(p,v,a,len){let n=p.clone().add(V(0,OFFSET,0)).sub(a),d=n.length();if(d>len&&d>1e-6){n.multiplyScalar(1/d);p.addScaledVector(n,-(d-len));let radial=v.dot(n);if(radial>0)v.addScaledVector(n,-radial);}}
 export class Traversal{
  constructor(city){this.city=city;this.p=V();this.v=V();this.heading=V(0,0,1);this.reset();}
- reset(){let b=this.city.spawn;this.p.set(b.x,b.h+.54,b.z+b.d*.20);this.v.set(0,0,0);this.heading.set(0,0,1);this.grounded=true;this.web=null;this.wall=null;this.hang=false;this.state='idle';this.trick=0;this.held=false;this.gap=0;this.search=0;this.nextHand=-1;this.lastHand=1;this.lastAnchor=null;this.road=null;this.turn=null;this.intent=0;this.bank=0;this.phase='idle';this.shots=0;this.collisions=0;this.releaseCount=0;this.releaseAngle=0;this.planned=null;this.upBuffer=0;this.upCooldown=0;this.upCount=0;this.feedback='';this.feedbackTime=0;}
+ reset(){let b=this.city.spawn;this.p.set(b.x,b.h+.54,b.z+b.d*.20);this.v.set(0,0,0);this.heading.set(0,0,1);this.grounded=true;this.web=null;this.wall=null;this.hang=false;this.state='idle';this.trick=0;this.held=false;this.gap=0;this.search=0;this.nextHand=-1;this.lastHand=1;this.lastAnchor=null;this.road=null;this.turn=null;this.intent=0;this.bank=0;this.phase='idle';this.shots=0;this.collisions=0;this.releaseCount=0;this.releaseAngle=0;this.planned=null;this.upBuffer=0;this.upCooldown=0;this.upCount=0;this.feedback='';this.feedbackTime=0;this.swimming=false;}
  initRoad(dir){let axis=roadAxis(dir),cross=axis==='z'?'x':'z',sign=dir[axis]<0?-1:1;let line=nearestLine(this.p[cross]);if(!this.city.infinite&&Math.abs(line)>160)line=clamp(line,-160,160);this.road={axis,cross,sign,line};this.turn=null;}
  guide(dt,input){if(!this.road)this.initRoad(flat(this.v).length()>3?flat(this.v):this.heading);let r=this.road,d=direction(r.axis,r.sign),side=right(d),steer=clamp(input.steer??input.move.dot(side),-1,1);this.intent=mix(this.intent,steer,Math.min(1,dt*7));
  let along=this.p[r.axis],cross=this.p[r.cross],next=nearestLine(along+ r.sign*16),dist=(next-along)*r.sign;
@@ -43,7 +43,7 @@ export class Traversal{
   score+=flat(p.clone().sub(this.p)).dot(guide.dir)*.7;score-=Math.abs(p.clone().sub(this.p).dot(right(guide.dir)))*.75;return score;
  }
  chooseAnchor(guide,zip=false,from=null,relaxed=false){let origin=from||this.p.clone().add(V(0,OFFSET,0)),dir=guide.dir,sideVec=right(guide.roadDir||dir),prefer=Math.abs(guide.steer)>.35?Math.sign(guide.steer):this.nextHand,near=this.city.nearby(origin,115),candidates=[];
-  for(const b of near){if(this.city.anchorReady&&!this.city.anchorReady(b))continue;if(['hvac','tank','access'].includes(b.role)||Math.min(b.w,b.d)<2.5)continue;let [x0,x1,z0,z1]=bounds(b);let top=b.h+.30;let levels=zip?[top]:[Math.min(top,origin.y+22),Math.min(top,origin.y+38),top];let facePoints=[];
+  for(const b of near){if(this.city.anchorReady&&!this.city.anchorReady(b))continue;if(['hvac','tank','access','bridgeDeck','bank'].includes(b.role)||Math.min(b.w,b.d)<2.5)continue;let [x0,x1,z0,z1]=bounds(b);let top=b.h+.30;let levels=zip?[top]:[Math.min(top,origin.y+22),Math.min(top,origin.y+38),top];let facePoints=[];
    for(let f of [.18,.5,.82]){facePoints.push([x0-.035,mix(z0,z1,f)],[x1+.035,mix(z0,z1,f)],[mix(x0,x1,f),z0-.035],[mix(x0,x1,f),z1+.035]);}
    for(const y of new Set(levels)){if(y<(b.y0??0)+.28||!zip&&y<origin.y+(relaxed?1.2:4)||zip&&y<origin.y-12)continue;
     for(const [x,z] of facePoints){let a=V(x,y,z),delta=a.clone().sub(origin),d=delta.length(),h=flat(delta),forward=h.dot(dir),lateral=h.dot(sideVec);if(d<(relaxed?3:7)||d>110||forward<(zip?-4:relaxed?-14:2)||h.length()<(relaxed?2:5))continue;let s=lateral<0?-1:1;
@@ -61,7 +61,7 @@ export class Traversal{
  attach(guide,zip=false){let c=this.chooseAnchor(guide,zip);if(!c)return false;const len=this.p.clone().add(V(0,OFFSET,0)).distanceTo(c.a);let hand=zip?c.side:this.nextHand;
   // In straight travel prefer alternating sides; keep hand alternation even if only one safe facade exists.
   this.web={...c,hand,len:Math.max(7,len),targetLen:Math.max(7,Math.min(len,c.a.y-SWING_FLOOR-OFFSET)),age:0,zip,descended:false,peak:0,phase:'reach'};this.lastHand=hand;if(!zip){this.nextHand=-hand;this.lastAnchor=c.b.id;this.shots++;}
-  if(this.grounded){this.v.y=Math.max(this.v.y,9.5);this.v.addScaledVector(guide.dir,Math.max(0,12-flat(this.v).length()));}
+  if(this.grounded||this.swimming){this.swimming=false;this.v.y=Math.max(this.v.y,9.5);this.v.addScaledVector(guide.dir,Math.max(0,12-flat(this.v).length()));}
   if(this.wall)this.v.addScaledVector(this.wall.normal,4);
   this.wall=null;this.grounded=false;this.hang=false;this.trick=0;this.gap=0;this.planned=null;this.phase='reach';return true;
  }
@@ -75,6 +75,7 @@ export class Traversal{
   if(this.upBuffer>0&&this.upCooldown<=0){
    let handled=true;
    if(this.wall){this.v.copy(this.wall.normal).multiplyScalar(10);this.v.y=12;this.wall=null;this.grounded=false;this.notify('Wall jump');}
+   else if(this.swimming){this.swimming=false;this.grounded=false;this.v.y=11;this.notify('Water exit');if(!input.swing)this.attach(guide,true);}
    else if(this.grounded){this.v.y=12;this.grounded=false;this.notify('Jump');}
    else if(this.hang&&this.web){this.web.len=Math.max(7,this.web.len-3);this.web.targetLen=Math.min(this.web.len,this.web.targetLen);this.v.y=Math.max(this.v.y,7);this.notify('Web pull');}
    else if(input.swing||this.web&&!this.web.zip){if(this.web)this.release(false);this.v.y=clamp(Math.max(10,this.v.y+9),10,22);this.gap=.10;this.notify('Swing boost');}
@@ -86,7 +87,7 @@ export class Traversal{
   if(input.swing&&!this.web&&!guide.blocked&&this.gap<=0&&(pressed||this.search<=0)){if(!this.attach(guide)){this.search=.11;this.notify('Searching for web anchor');}else if(pressed)this.notify('Web attached');}else if(pressed&&guide.blocked)this.notify('City edge — steer left or right');
   if(this.wall&&!this.web&&!input.swing){let w=this.wall,b=w.b;if(this.p.y>b.h-1){this.p.y=b.h+.55;this.p.addScaledVector(w.normal,-1.8);this.v.set(0,0,0);this.wall=null;this.grounded=true;this.state='idle';return;}let tangent=V(w.normal.z,0,-w.normal.x);this.v.copy(tangent).multiplyScalar(move.dot(tangent)*7);this.v.y=move.lengthSq()>.04?8:2.5;this.p.addScaledVector(this.v,dt);let [x0,x1,z0,z1]=bounds(b,RAD);if(w.normal.x!==0)this.p.x=w.normal.x>0?x1+.24:x0-.24;else this.p.z=w.normal.z>0?z1+.24:z0-.24;this.state='wall';return;}
   if(this.wall&&input.swing){this.wall=null;this.grounded=false;}
-  if(this.grounded&&!this.web&&!input.swing){let target=move.clone().multiplyScalar(input.boost?11:7);this.v.x=mix(this.v.x,target.x,Math.min(1,dt*12));this.v.z=mix(this.v.z,target.z,Math.min(1,dt*12));this.v.y=0;}else{this.v.y-=GRAVITY*dt;if(input.boost&&!this.web)this.v.y-=12*dt;if(!input.swing&&!this.web)this.v.addScaledVector(move,dt*4);}
+  if(this.swimming&&!this.web&&!input.swing){let target=move.clone().multiplyScalar(4.2);this.v.x=mix(this.v.x,target.x,Math.min(1,dt*5));this.v.z=mix(this.v.z,target.z,Math.min(1,dt*5));this.v.y=0;}else if(this.grounded&&!this.web&&!input.swing){let target=move.clone().multiplyScalar(input.boost?11:7);this.v.x=mix(this.v.x,target.x,Math.min(1,dt*12));this.v.z=mix(this.v.z,target.z,Math.min(1,dt*12));this.v.y=0;}else{this.v.y-=GRAVITY*dt;if(input.boost&&!this.web)this.v.y-=12*dt;if(!input.swing&&!this.web)this.v.addScaledVector(move,dt*4);}
   if(input.swing&&!this.hang&&!this.web?.zip&&(this.web||this.gap>0||!this.grounded)){
    let h=flat(this.v),speed=h.length(),desiredSpeed=clamp(Math.max(24,speed)+Math.max(0,input.forward||0)*5-Math.max(0,-(input.forward||0))*8,16,42);
    if(guide.stopping)desiredSpeed=Math.min(desiredSpeed,Math.sqrt(Math.max(0,guide.edgeAhead-1)*2*10));
@@ -126,13 +127,14 @@ export class Traversal{
   if(this.v.length()>55)this.v.setLength(55);
   let old=this.p.clone();this.p.addScaledVector(this.v,dt);if(this.web&&!this.web.zip)rope(this.p,this.v,this.web.a,this.web.len);
   this.grounded=false;let landed=false;for(const b of this.city.nearby(this.p,7)){let [x0,x1,z0,z1]=bounds(b,RAD),top=b.h+.53;if(this.p.x<x0||this.p.x>x1||this.p.z<z0||this.p.z>z1)continue;if(old.y>=top-.13&&this.p.y<=top&&this.v.y<=0){this.p.y=top;this.v.y=0;this.grounded=true;landed=true;continue;}if(this.p.y>=top||this.p.y+HEIGHT<(b.y0??0))continue;let gaps=[{d:this.p.x-x0,n:V(-1,0,0),axis:'x',value:x0},{d:x1-this.p.x,n:V(1,0,0),axis:'x',value:x1},{d:this.p.z-z0,n:V(0,0,-1),axis:'z',value:z0},{d:z1-this.p.z,n:V(0,0,1),axis:'z',value:z1}];gaps.sort((a,b)=>a.d-b.d);let g=gaps[0];this.p[g.axis]=g.value+g.n[g.axis]*.04;let inward=this.v.dot(g.n);if(inward<0)this.v.addScaledVector(g.n,-inward);this.collisions++;if(input.swing){if(this.web)this.release(true);this.v.addScaledVector(g.n,2.5);this.v.y=Math.max(this.v.y,3);}else if(!this.web&&move.lengthSq()>.15&&guide.dir.dot(g.n)<-.35&&this.p.y>Math.max(1.5,b.y0??0)){this.wall={b,normal:g.n};this.v.y=5;}}
-  if(this.p.y<=0){this.p.y=0;this.v.y=Math.max(0,this.v.y);this.grounded=true;landed=true;}
+  let water=this.city.isWater?.(this.p)||false,level=water?this.city.waterLevel():0;this.swimming=false;
+  if(this.p.y<=level){this.p.y=level;this.v.y=Math.max(0,this.v.y);if(water){this.swimming=true;this.grounded=false;this.v.x*=.90;this.v.z*=.90;}else{this.grounded=true;landed=true;}}
   if(landed&&this.web){if(input.swing&&!this.hang){this.v.y=5;this.grounded=false;}else this.release();}
   if(input.swing&&this.road&&!this.turn&&guide.stopping&&(this.p[this.road.axis]-guide.terminal)*this.road.sign>0){this.p[this.road.axis]=guide.terminal;this.v[this.road.axis]=0;if(this.web)this.release();}
   const edge=this.city.bounds-3;for(const axis of ['x','z'])if(Math.abs(this.p[axis])>edge){this.p[axis]=clamp(this.p[axis],-edge,edge);this.v[axis]=0;this.release();if(!input.swing){this.road=null;this.turn=null;}}
   if(this.p.y>170){this.p.y=170;this.v.y=Math.min(0,this.v.y);}
   let h=flat(this.v),face=input.swing&&this.road&&!this.turn?guide.dir.clone():h.length()>1.2?h.normalize():move.lengthSq()>.02?move.clone().normalize():this.heading.clone();let turnRate=this.heading.x*face.z-this.heading.z*face.x;this.bank=mix(this.bank,clamp(turnRate*1.5,-.6,.6),Math.min(1,dt*5));this.heading.lerp(face,Math.min(1,dt*7)).normalize();
-  this.state=this.hang?'hang':this.web?(this.web.zip?'zip':'swing'):this.wall?'wall':this.grounded?(Math.hypot(this.v.x,this.v.z)>.6?'run':'idle'):'air';
+  this.state=this.hang?'hang':this.web?(this.web.zip?'zip':'swing'):this.wall?'wall':this.swimming?'swim':this.grounded?(Math.hypot(this.v.x,this.v.z)>.6?'run':'idle'):'air';
   if(!this.web&&this.gap<=0)this.phase=this.grounded?'ground':'free';
  }
 }

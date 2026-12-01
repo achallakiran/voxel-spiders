@@ -12,6 +12,7 @@ export function riverDescriptor(ix,iz){
  const parts=[],add=(x,z,y0,y1,w,d,role)=>parts.push({x,z,y0,y1,w,d,role});
  // Dry promenades extend eight meters into each edge of the river tile.
  add(ix===4?-28:28,0,-6,-.53,8,64,'bank');
+ if(((iz%3)+3)%3===0)add(ix===4?-21:21,0,-.9,-.53,6,7,'pier');
  for(const sign of [-1,1]){
   const row=iz+(sign===-1?-1:0),kind=bridgeKind(row),z=sign*26;
   add(0,z,-.90,-.53,64,12,'bridgeDeck');
@@ -28,9 +29,9 @@ export function renderRiver(A,ix,iz,lod,b){
  const p=(...a)=>A.push(a);
  p(0,WATER_Y-.12,0,64,.24,64,water);
  for(const q of b.parts){
-  const {x,z,w,d,y0,y1,role}=q,co=role==='bank'?stone:role==='bridgeDeck'?deck:role==='bridgeTower'?stone:steel;
+  const {x,z,w,d,y0,y1,role}=q,co=role==='bank'?stone:role==='pier'?0x957656:role==='bridgeDeck'?deck:role==='bridgeTower'?stone:steel;
   p(x,(y0+y1)/2,z,w,y1-y0,d,co);
-  p(x,y1+.265,z,w,.53,d,role==='bank'?walk:role==='bridgeDeck'?deck:trim);
+  p(x,y1+.265,z,w,.53,d,role==='bank'?walk:role==='pier'?0xb09169:role==='bridgeDeck'?deck:trim);
   if(lod>0&&role==='bridgeTower'){for(let y=2;y<y1-1;y+=7){p(x,y,z,w+.18,.30,d+.18,trim);}p(x,y1-1.3,z,w+.24,.24,d+.24,steel);}
  }
  const bank=ix===4?-28:28,edge=ix===4?-24:24;
@@ -38,9 +39,10 @@ export function renderRiver(A,ix,iz,lod,b){
  if(lod>0){
   for(let k=-3;k<=3;k++){p(bank,.016,k*6,7.9,.035,.12,stone);}
   for(const sign of [-1,1]){
-   p(edge-sign*0,.62,sign*9,.14,.14,18,steel);
-   for(let j=0;j<5;j++)p(edge,.43,sign*(2+j*3.5),.16,.86,.16,steel);
+   if(((iz%3)+3)%3!==0)p(edge,.62,sign*9,.14,.14,18,steel);else p(edge,.62,sign*11,.14,.14,14,steel);
+   for(let j=0;j<5;j++)if(((iz%3)+3)%3!==0||j>0)p(edge,.43,sign*(2+j*3.5),.16,.86,.16,steel);
    p(bank,1.85,sign*14,.16,3.7,.16,steel);p(bank,3.71,sign*14,.65,.18,.40,trim);p(bank,3.58,sign*14,.46,.12,.31,0xf9d7a0,0xf9d7a0);
+   if(lod===2){p(bank,.64,sign*5,.62,.16,2.2,0x9a7655);p(bank+(ix===4?-.28:.28),1.05,sign*5,.13,.42,2.2,0x9a7655);for(const k of [-1,1])p(bank,.36,sign*5+k*.72,.58,.50,.14,steel);}
   }
  }
  for(const sign of [-1,1]){
@@ -63,5 +65,5 @@ export function renderRiver(A,ix,iz,lod,b){
   }
  }
  // Thin scattered glints supplement the continuous water surface without affecting physics.
- if(lod>0)for(let i=0;i<6;i++){let x=(i*19+iz*7+ix*3)%45-22,z=(i*13+iz*5)%32-16;p(x,WATER_Y+.014,z,2.5+(i%3),.018,.12,0x80b4c4);}
+ if(lod>0)for(let i=0;i<6;i++){let x=((i*19+iz*7+ix*3)%45+45)%45-22,z=((i*13+iz*5)%32+32)%32-16;p(x,WATER_Y+.014,z,2.5+(i%3),.018,.12,0x80b4c4);}
 }

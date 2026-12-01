@@ -33,7 +33,7 @@ export class Combat{
  }
  visible(p,e){return this.clearLine({x:p.p.x,y:p.p.y+1.05,z:p.p.z},{x:e.x,y:e.y+1.05,z:e.z});}
  webTarget(p,air=false){return this.enemies.filter(e=>e.active&&!e.dead&&Math.abs(e.y-p.p.y)<(air?8.5:1.1)&&dist(e,p.p)<(air?13:11)&&(!air||p.p.y>=e.y-.5)&&this.visible(p,e)).sort((a,b)=>dist(a,p.p)-dist(b,p.p))[0]||null;}
- chooseMove(p,target,air){if(air)return 'aerial';if(!target)return ['jab','cross','kick'][this.chain%3];let d=dist(target,p.p);if(target.bound>0&&d<3.4)return 'webThrow';if(d>2.9){if(target.state==='windup'&&d<9)return 'webBind';if(target.type!==2&&d<10.5)return 'webYank';return 'webStrike';}return ['jab','cross','kick'][this.chain%3];}
+ chooseMove(p,target,air){if(air)return 'aerial';if(!target)return ['jab','cross','kick'][this.chain%3];let d=dist(target,p.p);if(target.bound>0&&d<3.4)return 'webThrow';if(d>2.9){if(d<9&&(target.state==='windup'||target.state==='recover'||(target.type===2&&this.chain%3===1)))return 'webBind';if(target.type!==2&&d<10.5)return 'webYank';return 'webStrike';}return ['jab','cross','kick'][this.chain%3];}
  stepTowards(obj,tx,tz,speed,dt,stop,ignore=null){let dx=tx-obj.x,dz=tz-obj.z,d=Math.hypot(dx,dz);if(d<=stop)return;let step=Math.min(speed*dt,d-stop),nx=obj.x+dx/d*step,nz=obj.z+dz/d*step;if(this.safe(nx,nz,obj.y)&&!this.enemies.some(e=>e!==ignore&&e.active&&!e.dead&&Math.hypot(nx-e.x,nz-e.z)<.95)){obj.x=nx;obj.z=nz;}}
  prepare(p,input,dt){
   this.time+=dt;this.inv=Math.max(0,this.inv-dt);this.stagger=Math.max(0,this.stagger-dt);this.buffer=Math.max(0,this.buffer-dt);this.counterBuffer=Math.max(0,this.counterBuffer-dt);this.lastHit+=dt;if(this.lastHit>1.5)this.combo=0;if(this.lastHit>1.0&&!this.action)this.chain=0;
@@ -46,7 +46,7 @@ export class Combat{
   if(this.buffer>0&&air&&!this.action&&this.stagger<=0&&this.health>0){let target=this.webTarget(p,true);if(target){if(p.web)p.release();this.start('aerial',target,p);this.buffer=0;this.counterBuffer=0;this.inv=Math.max(this.inv,.40);}}
   let aerial=this.action?.name==='aerial';
   if((input.swing||!onGround)&&!aerial){this.action=null;if(input.swing||!air)this.buffer=0;this.counterBuffer=0;this.guard=false;}
-  if(aerial){let a=this.action,e=a.target;if(!e?.active||e.dead||p.wall||p.swimming||!this.visible(p,e)){this.action=null;aerial=false;}else{
+  if(aerial){let a=this.action,e=a.target;if(!e?.active||(!a.hit&&e.dead)||p.wall||p.swimming||(!a.hit&&!this.visible(p,e))){this.action=null;aerial=false;}else{
    if(a.t<MOVES.aerial.hit){let dx=e.x-p.p.x,dz=e.z-p.p.z,d=Math.hypot(dx,dz)||1,remaining=Math.max(.10,MOVES.aerial.hit-a.t);let speed=Math.min(22,Math.max(0,(d-1.40)/remaining));p.v.x=dx/d*speed;p.v.z=dz/d*speed;p.v.y=clamp((e.y+.65-p.p.y)/remaining,-17,12);if(p.grounded&&p.v.y>1)p.grounded=false;}
    return {...input,swing:false,move:input.move.clone().multiplyScalar(0),steer:0,forward:0,boost:false};
   }}
@@ -55,7 +55,7 @@ export class Combat{
   if(onGround&&this.stagger<=0&&!input.swing){
    let threat=this.enemies.filter(e=>e.active&&!e.dead&&e.state==='windup'&&Math.abs(e.y-p.p.y)<1&&dist(e,p.p)<2.8&&e.timer/types[e.type].wind<.78).sort((a,b)=>dist(a,p.p)-dist(b,p.p))[0];
    if(this.counterBuffer>0&&threat&&!this.action){this.start('counter',threat,p);threat.state='stagger';threat.timer=.72;this.counterBuffer=0;this.buffer=0;}
-   else if(this.buffer>0&&!this.action){let target=this.webTarget(p)||this.target(p);let name=this.chooseMove(p,target,false);this.start(name,target,p);this.chain++;this.buffer=0;}
+   else if(this.buffer>0&&!this.action){let target=this.webTarget(p);let name=this.chooseMove(p,target,false);this.start(name,target,p);this.chain++;this.buffer=0;}
   }
   let scale=this.stagger>0?0:this.action?.name==='counter'?0:this.action? .18:this.guard?.35:1;
   return scale===1?input:{...input,move:input.move.clone().multiplyScalar(scale)};

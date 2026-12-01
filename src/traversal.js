@@ -4,10 +4,10 @@ const GRID=64,RAD=.85,HEIGHT=2.25,OFFSET=1.25,GRAVITY=16,SWING_FLOOR=9;
 const flat=v=>V(v.x,0,v.z),right=v=>V(-v.z,0,v.x),mix=(a,b,t)=>a+(b-a)*t;
 const nearestLine=x=>Math.round((x-32)/GRID)*GRID+32;
 function bounds(b,pad=0){return [b.x-b.w/2-pad,b.x+b.w/2+pad,b.z-b.d/2-pad,b.z+b.d/2+pad];}
-export function segmentBox(a,b,building,pad=0){const [x0,x1,z0,z1]=bounds(building,pad);let t0=0,t1=1;for(const [s,e,lo,hi] of [[a.x,b.x,x0,x1],[a.y,b.y,-1,building.h+.65+pad],[a.z,b.z,z0,z1]]){let d=e-s;if(Math.abs(d)<1e-8){if(s<lo||s>hi)return null;continue;}let x=(lo-s)/d,y=(hi-s)/d;if(x>y)[x,y]=[y,x];t0=Math.max(t0,x);t1=Math.min(t1,y);if(t0>t1)return null;}return t0;}
+export function segmentBox(a,b,building,pad=0){const [x0,x1,z0,z1]=bounds(building,pad);let t0=0,t1=1;for(const [s,e,lo,hi] of [[a.x,b.x,x0,x1],[a.y,b.y,(building.y0??0)-pad-.04,building.h+.53+pad],[a.z,b.z,z0,z1]]){let d=e-s;if(Math.abs(d)<1e-8){if(s<lo||s>hi)return null;continue;}let x=(lo-s)/d,y=(hi-s)/d;if(x>y)[x,y]=[y,x];t0=Math.max(t0,x);t1=Math.min(t1,y);if(t0>t1)return null;}return t0;}
 function direction(axis,sign){return axis==='z'?V(0,0,sign):V(sign,0,0);}
 function roadAxis(dir){return Math.abs(dir.z)>=Math.abs(dir.x)?'z':'x';}
-function inside(b,p,pad=RAD){const [x0,x1,z0,z1]=bounds(b,pad);return p.x>x0&&p.x<x1&&p.z>z0&&p.z<z1&&p.y<b.h+.65&&p.y+HEIGHT>0;}
+function inside(b,p,pad=RAD){const [x0,x1,z0,z1]=bounds(b,pad);return p.x>x0&&p.x<x1&&p.z>z0&&p.z<z1&&p.y<b.h+.53&&p.y+HEIGHT>(b.y0??0);}
 function rope(p,v,a,len){let n=p.clone().add(V(0,OFFSET,0)).sub(a),d=n.length();if(d>len&&d>1e-6){n.multiplyScalar(1/d);p.addScaledVector(n,-(d-len));let radial=v.dot(n);if(radial>0)v.addScaledVector(n,-radial);}}
 export class Traversal{
  constructor(city){this.city=city;this.p=V();this.v=V();this.heading=V(0,0,1);this.reset();}
@@ -43,9 +43,9 @@ export class Traversal{
   score+=flat(p.clone().sub(this.p)).dot(guide.dir)*.7;score-=Math.abs(p.clone().sub(this.p).dot(right(guide.dir)))*.75;return score;
  }
  chooseAnchor(guide,zip=false,from=null,relaxed=false){let origin=from||this.p.clone().add(V(0,OFFSET,0)),dir=guide.dir,sideVec=right(guide.roadDir||dir),prefer=Math.abs(guide.steer)>.35?Math.sign(guide.steer):this.nextHand,near=this.city.nearby(origin,115),candidates=[];
-  for(const b of near){if(this.city.anchorReady&&!this.city.anchorReady(b))continue;let [x0,x1,z0,z1]=bounds(b);let top=b.h+.30;let levels=zip?[top]:[Math.min(top,origin.y+22),Math.min(top,origin.y+38),top];let facePoints=[];
+  for(const b of near){if(this.city.anchorReady&&!this.city.anchorReady(b))continue;if(['hvac','tank','access'].includes(b.role)||Math.min(b.w,b.d)<2.5)continue;let [x0,x1,z0,z1]=bounds(b);let top=b.h+.30;let levels=zip?[top]:[Math.min(top,origin.y+22),Math.min(top,origin.y+38),top];let facePoints=[];
    for(let f of [.18,.5,.82]){facePoints.push([x0-.035,mix(z0,z1,f)],[x1+.035,mix(z0,z1,f)],[mix(x0,x1,f),z0-.035],[mix(x0,x1,f),z1+.035]);}
-   for(const y of new Set(levels)){if(!zip&&y<origin.y+(relaxed?1.2:4)||zip&&y<origin.y-12)continue;
+   for(const y of new Set(levels)){if(y<(b.y0??0)+.28||!zip&&y<origin.y+(relaxed?1.2:4)||zip&&y<origin.y-12)continue;
     for(const [x,z] of facePoints){let a=V(x,y,z),delta=a.clone().sub(origin),d=delta.length(),h=flat(delta),forward=h.dot(dir),lateral=h.dot(sideVec);if(d<(relaxed?3:7)||d>110||forward<(zip?-4:relaxed?-14:2)||h.length()<(relaxed?2:5))continue;let s=lateral<0?-1:1;
      if(!this.candidateClear(origin,a,b,near))continue;
      let score=forward*.70-Math.abs(forward-28)*.48-Math.abs(d-38)*.36-Math.abs(delta.y-24)*.30+Math.min(27,Math.abs(lateral))*.30;
@@ -98,7 +98,7 @@ export class Traversal{
    if(this.web&&this.p.y<SWING_FLOOR+4)this.v.y+=dt*clamp((SWING_FLOOR+4-this.p.y)*3.5-this.v.y*1.9,0,38);
    // Predict a nearby collision and favor an open side before contact.
    let look=this.p.clone().addScaledVector(this.v,.36).add(V(0,.7,0));
-   for(const b of this.city.nearby(this.p,22)){if(this.p.y>b.h+.6)continue;let hit=segmentBox(this.p.clone().add(V(0,.7,0)),look,b,1.5);if(hit!==null){let away=flat(this.p.clone().sub(V(b.x,0,b.z))).normalize();this.v.addScaledVector(away,dt*26);}}
+   for(const b of this.city.nearby(this.p,22)){if(this.p.y>b.h+.6||Math.max(this.p.y,look.y)+HEIGHT<(b.y0??0))continue;let hit=segmentBox(this.p.clone().add(V(0,.7,0)),look,b,1.5);if(hit!==null){let away=flat(this.p.clone().sub(V(b.x,0,b.z))).normalize();this.v.addScaledVector(away,dt*26);}}
   }
   if(guide.blocked&&this.web&&!this.web.zip)this.release();
   if(this.web){let w=this.web;w.age+=dt;let center=this.p.clone().add(V(0,OFFSET,0)),delta=w.a.clone().sub(center),dist=delta.length();
@@ -125,7 +125,7 @@ export class Traversal{
   }
   if(this.v.length()>55)this.v.setLength(55);
   let old=this.p.clone();this.p.addScaledVector(this.v,dt);if(this.web&&!this.web.zip)rope(this.p,this.v,this.web.a,this.web.len);
-  this.grounded=false;let landed=false;for(const b of this.city.nearby(this.p,7)){let [x0,x1,z0,z1]=bounds(b,RAD),top=b.h+.53;if(this.p.x<x0||this.p.x>x1||this.p.z<z0||this.p.z>z1)continue;if(old.y>=top-.13&&this.p.y<=top&&this.v.y<=0){this.p.y=top;this.v.y=0;this.grounded=true;landed=true;continue;}if(this.p.y>=top||this.p.y+HEIGHT<0)continue;let gaps=[{d:this.p.x-x0,n:V(-1,0,0),axis:'x',value:x0},{d:x1-this.p.x,n:V(1,0,0),axis:'x',value:x1},{d:this.p.z-z0,n:V(0,0,-1),axis:'z',value:z0},{d:z1-this.p.z,n:V(0,0,1),axis:'z',value:z1}];gaps.sort((a,b)=>a.d-b.d);let g=gaps[0];this.p[g.axis]=g.value+g.n[g.axis]*.04;let inward=this.v.dot(g.n);if(inward<0)this.v.addScaledVector(g.n,-inward);this.collisions++;if(input.swing){if(this.web)this.release(true);this.v.addScaledVector(g.n,2.5);this.v.y=Math.max(this.v.y,3);}else if(!this.web&&move.lengthSq()>.15&&guide.dir.dot(g.n)<-.35&&this.p.y>1.5){this.wall={b,normal:g.n};this.v.y=5;}}
+  this.grounded=false;let landed=false;for(const b of this.city.nearby(this.p,7)){let [x0,x1,z0,z1]=bounds(b,RAD),top=b.h+.53;if(this.p.x<x0||this.p.x>x1||this.p.z<z0||this.p.z>z1)continue;if(old.y>=top-.13&&this.p.y<=top&&this.v.y<=0){this.p.y=top;this.v.y=0;this.grounded=true;landed=true;continue;}if(this.p.y>=top||this.p.y+HEIGHT<(b.y0??0))continue;let gaps=[{d:this.p.x-x0,n:V(-1,0,0),axis:'x',value:x0},{d:x1-this.p.x,n:V(1,0,0),axis:'x',value:x1},{d:this.p.z-z0,n:V(0,0,-1),axis:'z',value:z0},{d:z1-this.p.z,n:V(0,0,1),axis:'z',value:z1}];gaps.sort((a,b)=>a.d-b.d);let g=gaps[0];this.p[g.axis]=g.value+g.n[g.axis]*.04;let inward=this.v.dot(g.n);if(inward<0)this.v.addScaledVector(g.n,-inward);this.collisions++;if(input.swing){if(this.web)this.release(true);this.v.addScaledVector(g.n,2.5);this.v.y=Math.max(this.v.y,3);}else if(!this.web&&move.lengthSq()>.15&&guide.dir.dot(g.n)<-.35&&this.p.y>Math.max(1.5,b.y0??0)){this.wall={b,normal:g.n};this.v.y=5;}}
   if(this.p.y<=0){this.p.y=0;this.v.y=Math.max(0,this.v.y);this.grounded=true;landed=true;}
   if(landed&&this.web){if(input.swing&&!this.hang){this.v.y=5;this.grounded=false;}else this.release();}
   if(input.swing&&this.road&&!this.turn&&guide.stopping&&(this.p[this.road.axis]-guide.terminal)*this.road.sign>0){this.p[this.road.axis]=guide.terminal;this.v[this.road.axis]=0;if(this.web)this.release();}

@@ -45,13 +45,14 @@ export class Combat{
   // swing remains untouched when there is no reachable combat target.
   if(this.buffer>0&&air&&!this.action&&this.stagger<=0&&this.health>0){let target=this.webTarget(p,true);if(target){if(p.web)p.release();this.start('aerial',target,p);this.buffer=0;this.counterBuffer=0;this.inv=Math.max(this.inv,.40);}}
   let aerial=this.action?.name==='aerial';
+  if(this.hitstop>0){this.hitstop=Math.max(0,this.hitstop-dt);return {...input,swing:aerial?false:input.swing,move:input.move.clone().multiplyScalar(0)};}
   if((input.swing||!onGround)&&!aerial){this.action=null;if(input.swing||!air)this.buffer=0;this.counterBuffer=0;this.guard=false;}
   if(aerial){let a=this.action,e=a.target;if(!e?.active||(!a.hit&&e.dead)||p.wall||p.swimming||(!a.hit&&!this.visible(p,e))){this.action=null;aerial=false;}else{
    if(a.t<MOVES.aerial.hit){let dx=e.x-p.p.x,dz=e.z-p.p.z,d=Math.hypot(dx,dz)||1,remaining=Math.max(.10,MOVES.aerial.hit-a.t);let speed=Math.min(22,Math.max(0,(d-1.40)/remaining));p.v.x=dx/d*speed;p.v.z=dz/d*speed;p.v.y=clamp((e.y+.65-p.p.y)/remaining,-17,12);if(p.grounded&&p.v.y>1)p.grounded=false;}
    return {...input,swing:false,move:input.move.clone().multiplyScalar(0),steer:0,forward:0,boost:false};
   }}
   if(this.health<=0)return {...input,move:input.move.clone().multiplyScalar(0),swing:false,guard:false};
-  if(this.hitstop>0){this.hitstop=Math.max(0,this.hitstop-dt);return {...input,move:input.move.clone().multiplyScalar(0)};}
+  
   if(onGround&&this.stagger<=0&&!input.swing){
    let threat=this.enemies.filter(e=>e.active&&!e.dead&&e.state==='windup'&&Math.abs(e.y-p.p.y)<1&&dist(e,p.p)<2.8&&e.timer/types[e.type].wind<.78).sort((a,b)=>dist(a,p.p)-dist(b,p.p))[0];
    if(this.counterBuffer>0&&threat&&!this.action){this.start('counter',threat,p);threat.state='stagger';threat.timer=.72;this.counterBuffer=0;this.buffer=0;}

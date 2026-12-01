@@ -1,41 +1,64 @@
+import {rng,districtAt} from './world/districts.js?v=050';
+import {templates,structures,rooftopBoxes} from './world/buildings.js?v=050';
 const S=64;
 export const pal={road:0x394451,walk:0x9d9b9a,curb:0xc4b6a6,line:0xf3d9a1,white:0xe4e6e4,soil:0x9a8869,grass:0x638b57,leaf:0x39734c,leaf2:0x6b9650,trunk:0x79533d,metal:0x586779,roof:0x5a6775,glass:0x578fa9,glass2:0x8bbac5,light:0xe7be83,brick:0x99665b,brick2:0xb5816b,cream:0xd4bfa2,stone:0x8f9da4,shadow:0x444d60,water:0x72a8bc,green:0x75966b};
-function rng(x,z){let h=Math.imul(x+731,374761393)^Math.imul(z+541,668265263);return ()=>{h=Math.imul(h^(h>>>13),1274126177);return ((h^(h>>>16))>>>0)/4294967296;}}
-
 function tree(A,x,z,s=1){A.push([x,1.55*s,z,.37*s,3.1*s,.37*s,pal.trunk],[x,3.25*s,z,2.5*s,1.65*s,2.5*s,pal.leaf],[x-.6*s,4.2*s,z,1.5*s,1.1*s,1.6*s,pal.leaf2],[x+.7*s,3.7*s,z-.45*s,1.3*s,1.3*s,1.5*s,pal.leaf2]);}
-function building(A,b,r,lod){const {x,z,w,d,h,style}=b, facade=[pal.brick,pal.stone,pal.cream,0x536d83][style], trim=[pal.brick2,0xb7c8cb,0xb8a18a,0x9ab6c7][style];const put=(...a)=>A.push(a);
- put(x,h/2,z,w,h,d,facade);put(x,h+.22,z,w+.36,.44,d+.36,trim);put(x,h+.46,z,w-.7,.13,d-.7,pal.roof);
- if(lod===0)return;
- if(lod===1){for(let y=6;y<h-2;y+=8){for(const sign of [-1,1]){put(x,y,z+sign*(d/2+.03),w-.8,1.6,.10,pal.glass);put(x+sign*(w/2+.03),y,z,.10,1.6,d-.8,pal.glass);}}return;}
- let floors=Math.floor((h-3)/3.8),cols=Math.max(3,Math.floor(w/3.6)),rows=Math.max(3,Math.floor(d/3.6));
- for(let f=0;f<floors;f++){let y=3.6+f*3.8;if(y>h-1.2)break;for(const sign of [-1,1]){
-  for(let k=0;k<cols;k++){let px=x+(k-(cols-1)/2)*(w-2)/cols,co=r()>.75?pal.glass2:pal.glass;put(px,y,z+sign*(d/2+.065),2.0,2.45,.13,trim);put(px,y,z+sign*(d/2+.15),1.62,2.07,.075,co);if(style===3)put(px,y,z+sign*(d/2+.2),.07,2.1,.08,trim);}
-  for(let k=0;k<rows;k++){let pz=z+(k-(rows-1)/2)*(d-2)/rows;put(x+sign*(w/2+.065),y,pz,.13,2.45,2.0,trim);put(x+sign*(w/2+.15),y,pz,.075,2.07,1.62,r()>.8?pal.glass2:pal.glass);}
- }
- if(f%3===0){put(x,y+1.68,z,w+.26,.17,d+.26,trim);}
- }
- // base, shopfronts, roof equipment and raised rooftop parapet
- for(let i=-1;i<=1;i++){put(x+i*3.8,1.55,z+d/2+.12,3.25,2.7,.25,pal.shadow);put(x+i*3.8,2.85,z+d/2+.6,3.4,.24,1.25,style===0?0x9f424d:0x3f7473);}
- put(x,h+.48,z+d/2-.17,w,.65,.31,trim);put(x,h+.48,z-d/2+.17,w,.65,.31,trim);put(x+w/2-.17,h+.48,z,.31,.65,d,trim);put(x-w/2+.17,h+.48,z,.31,.65,d,trim);
- put(x-w*.24,h+1.1,z+d*.18,3.1,1.3,2.3,pal.metal);put(x-w*.24,h+1.83,z+d*.18,2.8,.15,1.9,pal.shadow);
- if(style===0||style===2){let tx=x+w*.24,tz=z-d*.22;for(let k of [-1,1])for(let q of [-1,1])put(tx+k*.8,h+1.1,tz+q*.8,.22,2.0,.22,pal.metal);put(tx,h+2.5,tz,2.8,2.1,2.8,0x9c7759);put(tx,h+3.65,tz,2.95,.22,2.95,pal.shadow);for(let j=0;j<3;j++)put(tx,h+1.7+j*.72,tz,2.91,.12,2.91,pal.metal);}
- else {put(x+w*.26,h+2.8,z-d*.2,.18,5.2,.18,pal.metal);put(x+w*.26,h+4.5,z-d*.2,2.3,.13,.13,pal.metal);}
- if(style===0){for(let f=0;f<floors;f++){let y=3+f*3.8;if(y>h-1)break;put(x+w/2+.8,y,z-d*.22,1.6,.15,3.2,pal.shadow);put(x+w/2+1.55,y+.55,z-d*.22,.10,1.0,3.2,pal.metal);for(let j=0;j<4;j++)put(x+w/2+1.55,y+.5,z-d*.22+(j-1.5)*.9,.14,1.1,.10,pal.metal);}}
-}
-// Coordinate-addressed world. The original 7x7 central district remains unchanged.
+
+const accents=[0x9d4d4d,0x357d77,0x395c85,0xc99a51], glass=[0x456f85,0x6e9fb5,0xa1c5d0],dark=0x424955;
 export function describeBlock(ix,iz){
  if((ix===1&&iz===0)||(ix===0&&iz===0))return null;
- let r=rng(ix,iz),h=16+r()*78,w=25+r()*12,d=25+r()*12,style=Math.floor(r()*4);
- if(ix===0&&iz===-1){h=31;w=34;d=34;style=2;}
- if(Math.abs(ix)<=1&&Math.abs(iz)<=1&&!(ix===0&&iz===-1))h+=16;
- if(Math.max(Math.abs(ix),Math.abs(iz))>3){
-  // Occasional single-block parks; never consecutive along a row or column.
-  if(((ix%5+5)%5===1)&&((iz%5+5)%5===2)&&r()<.65)return null;
-  h=Math.max(34,h);
- }
- return {id:ix+','+iz,ix,iz,x:ix*S,z:iz*S,w,d,h,style};
+ let r=rng(ix,iz),district=districtAt(ix,iz),h=district.min+r()*(district.max-district.min),w=28+r()*10,d=28+r()*10,type=district.types[Math.floor(r()*district.types.length)];
+ const spawn=ix===0&&iz===-1;
+ if(spawn){h=31;w=34;d=34;type=7;}
+ if(Math.max(Math.abs(ix),Math.abs(iz))>3&&((ix%5+5)%5===1)&&((iz%5+5)%5===2)&&r()<.65)return null;
+ // A tall frontage at regular intervals maintains real web opportunities in low-rise districts.
+ if(!spawn&&(ix+iz)%4===0)h=Math.max(h,58);
+ let parts=structures(type,w,d,h,spawn);parts.push(...rooftopBoxes(parts,spawn,type));
+ return {id:ix+','+iz,ix,iz,x:ix*S,z:iz*S,w,d,h,type,style:type,district:district.name,spawn,parts};
 }
-
+function building(A,b,r,lod){
+ const [name,facade,trim,style]=templates[b.type],put=(...a)=>A.push(a),glassStyle=style==='glass',retail=style==='retail',stone=style==='stone',deco=style==='deco',brick=style==='brick';
+ for(const p of b.parts){
+  const {x,z,w,d,y0,y1,role}=p,H=y1-y0,mid=(y0+y1)/2;
+  if(role==='hvac'||role==='tank'||role==='access'){
+   let co=role==='tank'?0xa17c56:pal.metal;put(x,mid,z,w,H,d,co);put(x,y1+.20,z,w+.12,.40,d+.12,trim);put(x,y1+.46,z,w,.13,d,pal.roof);
+   if(lod===2&&role==='hvac')for(let i=-1;i<=1;i++)put(x+i*.7,mid,z+d/2+.03,.42,.7,.07,dark);
+   if(lod===2&&role==='tank')for(let i=1;i<=3;i++){let y=y0+H*i/4;put(x,y,z,w+.10,.12,d+.10,pal.metal);}
+   continue;
+  }
+  let co=role==='crown'?trim:facade;put(x,mid,z,w,H,d,co);
+  put(x,y1+.20,z,w+.18,.40,d+.18,trim);put(x,y1+.465,z,Math.max(.1,w-.12),.13,Math.max(.1,d-.12),pal.roof);
+  if(lod===0||role==='crown'){
+   if(role==='crown'&&[15,17].includes(b.type)&&w>2&&d>2&&lod>0){for(const sign of [-1,1])put(x,y0+H*.50,z+sign*(d/2+.04),w*.48,Math.min(H*.56,w*.48),.08,dark);}
+   continue;
+  }
+  // Medium detail preserves the rhythm of all four façades.
+  const step=glassStyle?3.7:4.2,cols=Math.max(1,Math.floor(w/(glassStyle?4.2:4.8))),rows=Math.max(1,Math.floor(d/(glassStyle?4.2:4.8)));
+  const bottom=Math.max(y0+2.4,y0===0?5.4:0);
+  if(lod===1){for(let y=bottom;y<y1-1;y+=step*2){for(const sign of [-1,1]){put(x,y,z+sign*(d/2+.04),w*.88,1.8,.08,glass[0]);put(x+sign*(w/2+.04),y,z,.08,1.8,d*.88,glass[0]);}}continue;}
+  let floor=0;
+  for(let y=bottom;y<y1-1.25;y+=step,floor++){
+   for(const sign of [-1,1]){
+    for(let k=0;k<cols;k++){let px=x+(k-(cols-1)/2)*w/cols,gw=Math.min(glassStyle?3.0:2.2,w/cols*.74),gh=glassStyle?2.7:2.35,g=glass[Math.floor(r()*glass.length)];
+     put(px,y,z+sign*(d/2+.09),gw+.24,gh+.28,.16,trim);put(px,y,z+sign*(d/2+.20),gw,gh,.075,g);
+     if((brick||stone)&&floor%3===0&&k%3===1){put(px,y-1.45,z+sign*(d/2+.40),gw+.48,.19,.68,trim);}
+    }
+    for(let k=0;k<rows;k++){let pz=z+(k-(rows-1)/2)*d/rows,gw=Math.min(glassStyle?3.0:2.2,d/rows*.74),gh=glassStyle?2.7:2.35;
+     put(x+sign*(w/2+.09),y,pz,.16,gh+.28,gw+.24,trim);put(x+sign*(w/2+.20),y,pz,.075,gh,gw,glass[Math.floor(r()*glass.length)]);
+    }
+   }
+   if(floor%3===0||deco){put(x,y+1.52,z,w+.24,.16,d+.24,trim);}
+  }
+  // Art Deco vertical pilasters, glass mullions, stone corner quoins.
+  if(deco||glassStyle||stone){for(const sign of [-1,1]){for(const k of [-1,0,1]){let px=x+k*w*.40;put(px,mid,z+sign*(d/2+.12),deco?.45:.24,H,.24,trim);let pz=z+k*d*.40;put(x+sign*(w/2+.12),mid,pz,.24,H,deco?.45:.24,trim);}}}
+  // Ground floor entrances, lobby glazing, awnings, storefront panels.
+  if(y0===0){for(const sign of [-1,1]){for(let k=-1;k<=1;k++){let px=x+k*Math.min(5,w*.26);put(px,2.0,z+sign*(d/2+.10),3.6,3.4,.18,dark);put(px,2.0,z+sign*(d/2+.23),3.12,2.85,.09,glass[1]);if(retail||brick){let ac=accents[(b.type+k+4)%4];put(px,3.75,z+sign*(d/2+.46),3.85,.30,.82,ac);put(px,4.18,z+sign*(d/2+.18),3.55,.38,.14,trim);}}}
+   for(const sign of [-1,1])put(x+sign*(w/2+.06),2.0,z,.12,3.1,Math.min(8,d*.56),glass[0]);
+  }
+  // Low-profile edge trim, deliberately below collision surface. Structural equipment uses the shared boxes.
+  if(!b.spawn&&w>10&&d>10){for(const sign of [-1,1]){put(x,y1+.29,z+sign*(d/2-.18),w,.32,.22,trim);put(x+sign*(w/2-.18),y1+.29,z,.22,.32,d,trim);}}
+ }
+}
 export function generateChunk(ix,iz,lod){
  const A=[],x=0,z=0,r=rng(ix,iz);
  A.push([x,-.13,z,S,.25,S,pal.road],[x,.09,z,46,.20,46,pal.walk],[x,.21,z,42,.08,42,pal.curb]);

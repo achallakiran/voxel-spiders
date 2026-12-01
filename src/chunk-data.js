@@ -1,3 +1,4 @@
+import {riverTile,riverDescriptor,renderRiver} from './world/waterfront.js?v=052';
 import {street,park} from './world/streets.js?v=051';
 import {rng,districtAt} from './world/districts.js?v=050';
 import {templates,structures,rooftopBoxes} from './world/buildings.js?v=050';
@@ -7,15 +8,17 @@ function tree(A,x,z,s=1){A.push([x,1.55*s,z,.37*s,3.1*s,.37*s,pal.trunk],[x,3.25
 
 const accents=[0x9d4d4d,0x357d77,0x395c85,0xc99a51], glass=[0x456f85,0x6e9fb5,0xa1c5d0],dark=0x424955;
 export function describeBlock(ix,iz){
+ if(riverTile(ix))return riverDescriptor(ix,iz);
  if((ix===1&&iz===0)||(ix===0&&iz===0))return null;
  let r=rng(ix,iz),district=districtAt(ix,iz),h=district.min+r()*(district.max-district.min),w=28+r()*10,d=28+r()*10,type=district.types[Math.floor(r()*district.types.length)];
  const spawn=ix===0&&iz===-1;
+ if(ix===3||ix===6){h=Math.max(58,h);type=[0,1,2,4,7,9,11,13][Math.floor(r()*8)];}
  if(spawn){h=31;w=34;d=34;type=7;}
  if(Math.max(Math.abs(ix),Math.abs(iz))>3&&((ix%5+5)%5===1)&&((iz%5+5)%5===2)&&r()<.65)return null;
  // A tall frontage at regular intervals maintains real web opportunities in low-rise districts.
  if(!spawn&&(ix+iz)%4===0)h=Math.max(h,58);
  let parts=structures(type,w,d,h,spawn);parts.push(...rooftopBoxes(parts,spawn,type));
- return {id:ix+','+iz,ix,iz,x:ix*S,z:iz*S,w,d,h,type,style:type,district:district.name,spawn,parts};
+ return {id:ix+','+iz,ix,iz,x:ix*S,z:iz*S,w,d,h,type,style:type,district:ix===3||ix===6?'waterfront':district.name,spawn,parts};
 }
 function building(A,b,r,lod){
  const [name,facade,trim,style]=templates[b.type],put=(...a)=>A.push(a),glassStyle=style==='glass',retail=style==='retail',stone=style==='stone',deco=style==='deco',brick=style==='brick';
@@ -73,7 +76,7 @@ function building(A,b,r,lod){
 }
 export function generateChunk(ix,iz,lod){
  const A=[],r=rng(ix,iz),raw=describeBlock(ix,iz),b=raw?{...raw,x:0,z:0}:null;
- street(A,ix,iz,lod,b);if(b)building(A,b,r,lod);else park(A,ix,iz,lod);
+ if(riverTile(ix))renderRiver(A,ix,iz,lod,b);else {street(A,ix,iz,lod,b);if(b)building(A,b,r,lod);else park(A,ix,iz,lod);}
  const buckets=new Map();for(const a of A){let k=a[6]+':'+(a[7]||0);if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(...a.slice(0,6));}
  return [...buckets].map(([key,items])=>({key,data:new Float32Array(items)}));
 }

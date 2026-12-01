@@ -73,7 +73,7 @@ export class Traversal{
   let x=clamp(input.steer??0,-1,1),y=clamp(input.forward??0,-1,1),len=Math.max(1,Math.hypot(x,y));x/=len;y/=len;w.dx=x;w.dy=y;
   if(w.mantle){
    let m=w.mantle;m.t=Math.min(1,m.t+dt/.48);let t=m.t,e=t*t*(3-2*t);
-   this.p.copy(m.start).lerp(m.end,e);this.p.y=Math.max(this.p.y,m.start.y+(m.end.y-m.start.y)*Math.min(1,t*1.6));
+   let rise=clamp(t/.55,0,1),across=clamp((t-.55)/.45,0,1);this.p.copy(m.start).lerp(m.end,across*across*(3-2*across));this.p.y=m.start.y+(m.end.y-m.start.y)*rise;
    this.v.set(0,0,0);this.state='wall';this.phase='mantle';
    if(t>=1){this.p.copy(m.end);this.wall=null;this.grounded=true;this.state='idle';this.phase='ground';this.wallLock=.25;}
    return;
@@ -82,7 +82,7 @@ export class Traversal{
    let c=w.corner;c.t=clamp(c.t+x*c.sign*dt*2.7,0,1);let a=c.t*Math.PI/2;
    n.copy(c.from).multiplyScalar(Math.cos(a)).addScaledVector(c.to,Math.sin(a)).normalize();
    this.p.x=c.x+n.x*offset;this.p.z=c.z+n.z*offset;
-   let prev=this.p.y;this.p.y=clamp(this.p.y+y*2.65*dt,Math.max(0,b.y0??0),b.h-.7);w.distance+=Math.hypot(x*offset*2.7*dt,this.p.y-prev);
+   let prev=this.p.y;this.p.y=clamp(this.p.y+y*2.65*dt,Math.max(this.city.isWater?.(this.p)?this.city.waterLevel():0,b.y0??0),b.h-.72);w.distance+=Math.hypot(x*offset*2.7*dt,this.p.y-prev);
    if(c.t===0||c.t===1){n.copy(c.t===1?c.to:c.from);w.corner=null;}
    this.heading.copy(n).multiplyScalar(-1);this.v.set(0,y*2.65,0);this.state='wall';return;
   }
@@ -124,8 +124,8 @@ export class Traversal{
    else {handled=false;if(this.upBuffer<=dt*2)this.notify('No reachable structure');}
    if(handled){this.upCount++;this.upBuffer=0;this.upCooldown=.28;}
   }
-  if(input.swing&&!this.web&&!guide.blocked&&this.gap<=0&&(pressed||this.search<=0)){if(!this.attach(guide)){this.search=.11;this.notify('Searching for web anchor');}else if(pressed)this.notify('Web attached');}else if(pressed&&guide.blocked)this.notify('City edge — steer left or right');
-  if(this.wall&&!this.web&&!input.swing){this.wallStep(dt,input);return;}
+  if(input.swing&&!this.wall&&!this.web&&!guide.blocked&&this.gap<=0&&(pressed||this.search<=0)){if(!this.attach(guide)){this.search=.11;this.notify('Searching for web anchor');}else if(pressed)this.notify('Web attached');}else if(pressed&&guide.blocked)this.notify('City edge — steer left or right');
+  if(this.wall&&!this.web){this.wallStep(dt,input);return;}
   if(this.swimming&&!this.web&&!input.swing){let target=move.clone().multiplyScalar(4.2);this.v.x=mix(this.v.x,target.x,Math.min(1,dt*5));this.v.z=mix(this.v.z,target.z,Math.min(1,dt*5));this.v.y=0;}else if(this.grounded&&!this.web&&!input.swing){let target=move.clone().multiplyScalar(input.boost?11:7);this.v.x=mix(this.v.x,target.x,Math.min(1,dt*12));this.v.z=mix(this.v.z,target.z,Math.min(1,dt*12));this.v.y=0;}else{this.v.y-=GRAVITY*dt;if(input.boost&&!this.web)this.v.y-=12*dt;if(!input.swing&&!this.web)this.v.addScaledVector(move,dt*4);}
   if(input.swing&&!this.hang&&!this.web?.zip&&(this.web||this.gap>0||!this.grounded)){
    let h=flat(this.v),speed=h.length(),desiredSpeed=clamp(Math.max(24,speed)+Math.max(0,input.forward||0)*5-Math.max(0,-(input.forward||0))*8,16,42);

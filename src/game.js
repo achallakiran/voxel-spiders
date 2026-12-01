@@ -5,8 +5,8 @@ import {Traversal,segmentBox} from './traversal.js?v=053';
 import {makeBoats} from './entities/boats.js?v=052';
 import {crawlPose} from './wall-pose.js?v=053';
 import {InputManager} from './input.js?v=054';
-import {Combat} from './combat.js?v=054';
-import {combatPose,makeCombatModels} from './combat-visuals.js?v=054';
+import {Combat} from './combat.js?v=055';
+import {combatPose,makeCombatModels} from './combat-visuals.js?v=055';
 const $=id=>document.getElementById(id),V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const scene=new T.Scene();scene.background=new T.Color(0xc3c6ce);scene.fog=new T.FogExp2(0xc3c6ce,.0038);
 const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;$('stage').append(renderer.domElement);
@@ -16,7 +16,7 @@ const ground=new T.Mesh(new T.PlaneGeometry(1100,1100),new T.MeshStandardMateria
 const city=new City(scene),physics=new Traversal(city);city.update(physics.p,physics.v,null,true);const traffic=makeTraffic(scene),boats=makeBoats(scene);
 const heroes={boy:build('boy',scene),girl:build('girl',scene)};for(const h of Object.values(heroes)){h.root.scale.setScalar(.69);h.root.visible=false;}
 let selected='boy',mask=true,started=false,paused=false,mode=0,yaw=0,pitch=.20,viewDrag=0,poseTime=0,lastState='',last=performance.now(),acc=0,clock=0,camPos=V(),camLook=V(),fps=60;
-const BUILD='0.5.4';
+const BUILD='0.5.5';
 let invertHorizontal=false;try{invertHorizontal=localStorage.getItem('voxel-invert-x')==='true';}catch(e){}
 const horizontalLook=(delta,sensitivity)=>{yaw+=(invertHorizontal?1:-1)*delta*sensitivity;};
 const modes=['Dynamic chase','Front-facing','Cinematic','First person','Panoramic'];
@@ -54,7 +54,7 @@ function animate(h,t,dt){let {root,rig,head,arms,legs,pony}=h,st=physics.state,w
  if(st==='air'&&physics.phase==='transfer'){rig.rotation.x=clamp(-physics.v.y*.025,-.45,.4);rig.rotation.z=physics.bank*.45;let side=physics.nextHand;for(const a of arms)aim(a,[a.s*.9,-.26,.32],[a.s*.62,-.55,.45]);legs[0].hip.rotation.x=-.4;legs[0].knee.rotation.x=.8;legs[1].hip.rotation.x=.25;legs[1].knee.rotation.x=.46;}
  if(st==='hang'){root.position.y+=2.05;root.rotation.z=Math.PI;arms.forEach(a=>{a.a.rotation.z=a.s*.35;a.el.rotation.x=-.7});legs.forEach(l=>{l.hip.rotation.x=-.38;l.knee.rotation.x=.72});}
  if(st==='wall'&&physics.wall)crawlPose(h,physics.wall,physics.p);
- if(started&&physics.grounded&&!physics.wall&&!physics.web)combatPose(h,combat);
+ if(started&&!physics.wall&&!physics.web&&(physics.grounded||combat.action?.name==='aerial'))combatPose(h,combat);
  if(hadPose&&st!=='wall'&&st!=='hang'&&h.prevState!=='wall'&&h.prevState!=='hang'&&physics.trick<=0){
   let blend=1-Math.exp(-dt*(combat.action?48:st==='swing'?22:16));joints.forEach((j,i)=>{let target=j.quaternion.clone(),p=j.position.clone();j.quaternion.copy(prev[i].q).slerp(target,blend);j.position.copy(prev[i].p).lerp(p,blend);});
  }h.prevState=st;
@@ -62,6 +62,15 @@ function animate(h,t,dt){let {root,rig,head,arms,legs,pony}=h,st=physics.state,w
 }
 const webGeom=new T.BufferGeometry();webGeom.setAttribute('position',new T.BufferAttribute(new Float32Array(6),3));const web=new T.Line(webGeom,new T.LineBasicMaterial({color:0xfff6e9,transparent:true,opacity:.98,depthTest:true}));web.frustumCulled=false;scene.add(web);
 const anchorMark=new T.Mesh(new T.SphereGeometry(.25,8,6),new T.MeshBasicMaterial({color:0xffe4a0}));scene.add(anchorMark);
+// Separate reusable combat strand: never overwrites a traversal anchor.
+const combatStrand=new T.Mesh(new T.CylinderGeometry(.032,.032,1,6),new T.MeshBasicMaterial({color:0xfff4df}));combatStrand.visible=false;scene.add(combatStrand);
+function updateCombatWeb(h){
+ const a=combat.action,e=a?.target,m=a?.name,valid=started&&e?.active&&!e.dead&&['webStrike','webYank','webBind','webThrow','aerial'].includes(m);
+ combatStrand.visible=false;if(!valid||a.t>.69||a.t<.035)return;
+ h.root.updateMatrixWorld(true);let wrist=(h.combatArm||h.arms[1]).hand.localToWorld(V(0,-.13,.04)),end=V(e.x,e.y+1.02,e.z);
+ end.lerp(wrist,1-clamp(a.t/.13,0,1));let delta=end.clone().sub(wrist),len=delta.length();if(len<.03)return;
+ combatStrand.position.copy(wrist).lerp(end,.5);combatStrand.quaternion.setFromUnitVectors(V(0,1,0),delta.normalize());combatStrand.scale.set(1,len,1);combatStrand.visible=true;
+}
 function updateWeb(h){web.visible=!!physics.web;anchorMark.visible=web.visible;if(!web.visible)return;h.root.updateMatrixWorld(true);let a=physics.state==='hang'?h.legs[0].foot.localToWorld(V(0,-.15,0)):(h.activeArm||h.arms[1]).hand.localToWorld(V(0,-.17,.035));let b=physics.web.a;webGeom.attributes.position.setXYZ(0,a.x,a.y,a.z);webGeom.attributes.position.setXYZ(1,b.x,b.y,b.z);webGeom.attributes.position.needsUpdate=true;anchorMark.position.copy(b);}
 function resize(){renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();}window.addEventListener('resize',resize);resize();
 function rebaseWorld(dx,dz){
@@ -119,7 +128,7 @@ $('loading').hidden=true;
 let count=0,qualityTimer=0,fastWindows=0,slowWindows=0;function frame(now){requestAnimationFrame(frame);let dt=Math.min(.05,(now-last)/1000);last=now;clock+=dt;fps=fps*.96+(.04/Math.max(.001,dt));if(started&&!paused){let x=touchMove.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),z=-touchMove.y+(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0);let held=swings.size>0||keys.has('KeyF'),controlYaw=held||mode===1?Math.atan2(physics.heading.x,physics.heading.z):yaw;
  let move=V(-Math.cos(controlYaw)*x+Math.sin(controlYaw)*z,0,Math.sin(controlYaw)*x+Math.cos(controlYaw)*z);if(move.length()>1)move.normalize();let inp={move,steer:clamp(x,-1,1),forward:clamp(z,-1,1),boost:keys.has('ShiftLeft')||keys.has('ShiftRight')};acc+=dt;while(acc>=1/60){const raw={...inp,...input.next()},cmd=combat.prepare(physics,raw,1/60);physics.step(1/60,cmd);combat.post(physics,1/60);acc-=1/60;}if(Math.max(Math.abs(physics.p.x),Math.abs(physics.p.z))>2048){rebaseWorld(Math.round(physics.p.x/64)*64,Math.round(physics.p.z/64)*64);}city.update(physics.p,physics.v,physics.web?.b,false,physics.wall?.b);traffic.update(dt,clock,physics.p);if(++count%6===0){$('healthFill').style.width=combat.health+'%';$('combo').textContent=combat.combo>1?'×'+combat.combo:'';$('counter').classList.toggle('ready',combat.enemies.some(e=>e.active&&!e.dead&&e.state==='windup'&&Math.hypot(e.x-physics.p.x,e.z-physics.p.z)<2.8&&Math.abs(e.y-physics.p.y)<1.1));$('defeated').hidden=combat.health>0;$('speed').textContent=Math.round(physics.v.length()*3.6)+' km/h';$('state').textContent=physics.state==='swim'?'Swimming':physics.state==='air'?'Free fall':physics.state==='wall'?'Wall climb':physics.state==='zip'?'Web zip':physics.state==='hang'?'Hanging':physics.state==='swing'?'Swinging':'';}}
  else if(!started){city.update(physics.p,physics.v,null);traffic.update(dt,clock,physics.p);}
- if(!paused)boats.update(dt,clock,physics.p,city.originX,city.originZ);const h=heroes[selected];animate(h,clock,dt);updateWeb(h);if(!paused)updateCamera(dt);combatModels.update(paused?0:dt,clock,camera,started);ground.position.x=Math.round(physics.p.x/64)*64;ground.position.z=Math.round(physics.p.z/64)*64;sun.target.position.copy(physics.p);sun.position.copy(physics.p).add(V(-88,76,55));sun.target.updateMatrixWorld();if(gain){let speed=started&&!paused&&!muted?physics.v.length():0;gain.gain.setTargetAtTime(Math.min(.12,speed*.0024),audio.currentTime,.1);filter.frequency.setTargetAtTime(200+speed*35,audio.currentTime,.1);}qualityTimer+=dt;if(qualityTimer>4){qualityTimer=0;let pr=renderer.getPixelRatio();if(fps<30){slowWindows++;fastWindows=0;if(slowWindows>=2){renderer.setPixelRatio(Math.max(.75,pr-.15));city.setQuality(0);slowWindows=0;}}else if(fps>53){fastWindows++;slowWindows=0;if(fastWindows>=3){renderer.setPixelRatio(Math.min(devicePixelRatio,1.5,pr+.1));city.setQuality(1);fastWindows=0;}}else{fastWindows=slowWindows=0;}}
+ if(!paused)boats.update(dt,clock,physics.p,city.originX,city.originZ);const h=heroes[selected];animate(h,clock,dt);updateWeb(h);updateCombatWeb(h);if(!paused)updateCamera(dt);combatModels.update(paused?0:dt,clock,camera,started);ground.position.x=Math.round(physics.p.x/64)*64;ground.position.z=Math.round(physics.p.z/64)*64;sun.target.position.copy(physics.p);sun.position.copy(physics.p).add(V(-88,76,55));sun.target.updateMatrixWorld();if(gain){let speed=started&&!paused&&!muted?physics.v.length():0;gain.gain.setTargetAtTime(Math.min(.12,speed*.0024),audio.currentTime,.1);filter.frequency.setTargetAtTime(200+speed*35,audio.currentTime,.1);}qualityTimer+=dt;if(qualityTimer>4){qualityTimer=0;let pr=renderer.getPixelRatio();if(fps<30){slowWindows++;fastWindows=0;if(slowWindows>=2){renderer.setPixelRatio(Math.max(.75,pr-.15));city.setQuality(0);slowWindows=0;}}else if(fps>53){fastWindows++;slowWindows=0;if(fastWindows>=3){renderer.setPixelRatio(Math.min(devicePixelRatio,1.5,pr+.1));city.setQuality(1);fastWindows=0;}}else{fastWindows=slowWindows=0;}}
  renderer.render(scene,camera);}
 requestAnimationFrame(frame);
 cv.addEventListener('webglcontextlost',e=>{e.preventDefault();$('loading').hidden=false;$('loading').textContent='Graphics context lost. Reload to retry.'});

@@ -1,11 +1,11 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js';
-import {pal,rng,describeBlock,generateChunk} from './chunk-data.js?v=050';
+import {pal,rng,describeBlock,generateChunk} from './chunk-data.js?v=051';
 export {describeBlock};
 const S=64,G=new T.BoxGeometry(1,1,1),temp=new T.Object3D();
 const capacity=n=>2**Math.ceil(Math.log2(Math.max(1,n)));
 export class City{
  constructor(scene){this.scene=scene;this.chunks=new Map();this.descriptors=new Map();this.last='';this.pending=[];this.wanted=new Map();this.infinite=true;this.bounds=Infinity;this.generated=0;this.originX=0;this.originZ=0;this.rebases=0;this.materials=new Map();this.pool=new Map();this.poolBytes=0;this.poolCount=0;this.reused=0;this.jobs=new Map();this.ready=[];this.seq=0;this.worker=null;this.workerFailed=false;this.pins=new Set();this.quality=1;
-  try{if(typeof Worker!=='undefined'){this.worker=new Worker(new URL('./chunk-worker.js?v=050',import.meta.url),{type:'module'});this.worker.onmessage=e=>this.receive(e.data);this.worker.onerror=()=>this.disableWorker();}}catch(e){this.disableWorker();}
+  try{if(typeof Worker!=='undefined'){this.worker=new Worker(new URL('./chunk-worker.js?v=051',import.meta.url),{type:'module'});this.worker.onmessage=e=>this.receive(e.data);this.worker.onerror=()=>this.disableWorker();}}catch(e){this.disableWorker();}
  }
  disableWorker(){if(this.worker)this.worker.terminate();this.worker=null;this.workerFailed=true;this.jobs.clear();this.last='';}
  receive(m){let j=this.jobs.get(m.key);if(!j||j.token!==m.token)return;this.jobs.delete(m.key);if(m.error){this.disableWorker();return;}if(this.wanted.get(m.key)===m.lod)this.ready.push(m);}
@@ -57,19 +57,4 @@ export class City{
  nearby(pos,r=100){let out=[],pad=r+22,wx=pos.x+this.originX,wz=pos.z+this.originZ;for(let z=Math.ceil((wz-pad)/S);z<=Math.floor((wz+pad)/S);z++)for(let x=Math.ceil((wx-pad)/S);x<=Math.floor((wx+pad)/S);x++){let b=this.descriptor(x,z);if(b&&Math.abs(b.x-pos.x)<r+b.w/2&&Math.abs(b.z-pos.z)<r+b.d/2)for(const p of b.volumes)if(Math.abs(p.x-pos.x)<r+p.w/2&&Math.abs(p.z-pos.z)<r+p.d/2)out.push(p);}return out;}
  surface(pos){let y=0;for(const b of this.nearby(pos,5)){if(Math.abs(pos.x-b.x)<b.w/2&&Math.abs(pos.z-b.z)<b.d/2)y=Math.max(y,b.h+.53);}return y;}
 }
-export function makeTraffic(scene){const group=new T.Group();scene.add(group);let r=rng(98,24),cars=[],people=[],geo=new T.BoxGeometry(1,1,1),materials=new Map();function cube(parent,x,y,z,w,h,d,c){let m=materials.get(c);if(!m){m=new T.MeshStandardMaterial({color:c,roughness:.85});materials.set(c,m);}let o=new T.Mesh(geo,m);o.position.set(x,y,z);o.scale.set(w,h,d);o.receiveShadow=true;parent.add(o);return o}
- for(let i=0;i<22;i++){let g=new T.Group();group.add(g);let c=i%3===0?0xe2b82d:[0x517da8,0xc65859,0xd9d6c9,0x344753][i%4];cube(g,0,.62,0,1.78,.72,3.65,c);cube(g,0,1.1,-.18,1.55,.55,1.9,0x779eae);cube(g,0,1.40,-.18,1.6,.17,1.72,c);for(let a of [-1,1])for(let b of [-1,1])cube(g,a*.84,.33,b*1.03,.32,.55,.65,0x222a34);for(let a of [-1,1]){cube(g,a*.56,.65,1.86,.38,.19,.08,0xfff3bb);cube(g,a*.56,.65,-1.86,.38,.19,.08,0xd45246);}if(i%3===0)cube(g,0,1.56,0,.65,.16,.34,0xf8df82);cars.push({g,lane:(i%7-3)*64+27+(i%2)*9,axis:i%2,dir:i%4<2?1:-1,t:r()*448-224,v:7+r()*5});}
- for(let i=0;i<24;i++){let g=new T.Group();group.add(g);let skin=[0xe4ad83,0x9c694c,0xc88c63,0xf0c4a1][i%4],c=[0x497c9e,0xa65c64,0xe3a75c,0x6b8765,0x725b8c][i%5];cube(g,0,.97,0,.45,.50,.30,c);cube(g,0,1.47,0,.51,.51,.45,skin);cube(g,0,1.69,-.035,.54,.18,.49,0x4c352e);let legs=[];for(let s of [-1,1]){let l=new T.Group();l.position.set(s*.12,.72,0);g.add(l);cube(l,0,-.22,0,.19,.45,.23,0x35465c);cube(l,0,-.44,.045,.21,.17,.30,0x303340);legs.push(l);cube(g,s*.31,.93,0,.15,.45,.18,c);}people.push({g,legs,axis:i%2,lane:(i%7-3)*64+21,dir:i%4<2?1:-1,t:r()*448-224,v:.8+r()*.6});}
- // Recycle the fixed traffic pool only when outside the nearby visible area.
- const wrap=(v,center,span)=>center+((v-center+span/2)%span+span)%span-span/2;
- function place(o,pos,dt,person){const axis=o.axis?'z':'x',cross=o.axis?'x':'z',range=person?256:384;
-  o.t=wrap(o.t+o.dir*o.v*dt,pos[axis],range);
-  let laneOffset=person?21:27+(o.axis?0:9);
-  let base=o.lane-laneOffset;
-  if(Math.abs(o.lane-pos[cross])>range*.54)o.lane=Math.round((pos[cross]-laneOffset)/S)*S+laneOffset+(Math.round(base/S)%3)*S;
-  o.g.position.set(o.axis?o.lane:o.t,person?.23:0,o.axis?o.t:o.lane);
-  o.g.rotation.y=o.axis?(o.dir>0?0:Math.PI):(o.dir>0?Math.PI/2:-Math.PI/2);
-  o.g.visible=Math.hypot(o.g.position.x-pos.x,o.g.position.z-pos.z)<(person?85:150)&&pos.y<(person?90:150);
- }
- return {rebase(dx,dz){for(const o of [...cars,...people]){o.t-=o.axis?dz:dx;o.lane-=o.axis?dx:dz;o.g.position.x-=dx;o.g.position.z-=dz;}},update(dt,time,pos){for(const o of cars)place(o,pos,dt,false);for(const o of people){place(o,pos,dt,true);if(o.g.visible)o.legs.forEach((l,i)=>l.rotation.x=Math.sin(time*6+i*Math.PI)*.55);}}};
-}
+export {makeTraffic} from './entities/traffic.js?v=051';
